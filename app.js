@@ -17,6 +17,7 @@ const COLORS = ['#4f5bd5','#d0583c','#2e9a76','#c08a1e','#9b4fc4','#2b86c5','#c2
 const $ = (s, el=document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = p => p + Math.random().toString(36).slice(2, 9);
+const ageText = a => { a = String(a || '').trim(); return /^\d+$/.test(a) ? a + '세' : a; };   // "30"은 "30세", "30대"·"불명"은 그대로
 
 const ICON_FOLDER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.2c0-.7.6-1.2 1.2-1.2h3.4l1.5 1.6h5.7c.7 0 1.2.5 1.2 1.2v6.5c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const ICON_DOC = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v8.7c0 .3-.2.5-.5.5H4c-.3 0-.5-.2-.5-.5V2.3c0-.3.2-.5.5-.5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 1.9V5h3.4M5.6 8h4.8M5.6 10.4h4.8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
@@ -194,21 +195,65 @@ function ensureCurrent(){
   if (!LIB.stories.length) LIB.stories.push(blankWork());
   if (!LIB.stories.includes(S)) S = LIB.stories[0];
 }
+/* 서재 구조를 바꾸는 작업(삭제·이동)을 실행하고, 그 작업만 되돌리는 함수를 돌려준다.
+   작품 내용은 같은 객체를 그대로 다시 넣으므로, 되돌리기 전에 다른 작품에서 고친 내용은 사라지지 않는다. */
+function treeOp(fn){
+  const lib = LIB, f0 = LIB.folders.slice(), w0 = LIB.stories.slice();
+  const fp = new Map(f0.map(f => [f, f.parent])), wf = new Map(w0.map(w => [w, w.folder]));
+  fn();
+  const fNow = new Set(LIB.folders), wNow = new Set(LIB.stories);
+  const movedF = f0.filter(f => fNow.has(f) && f.parent !== fp.get(f)).map(f => [f, fp.get(f)]);
+  const movedW = w0.filter(w => wNow.has(w) && w.folder !== wf.get(w)).map(w => [w, wf.get(w)]);
+  const goneF = f0.map((f, i) => [f, i]).filter(([f]) => !fNow.has(f));
+  const goneW = w0.map((w, i) => [w, i]).filter(([w]) => !wNow.has(w));
+  return () => {
+    if (LIB !== lib) return false;   // 그사이 GitHub 버전으로 바뀌었으면 되돌리지 않는다
+    goneF.forEach(([f, i]) => LIB.folders.splice(Math.min(i, LIB.folders.length), 0, f));
+    goneW.forEach(([w, i]) => LIB.stories.splice(Math.min(i, LIB.stories.length), 0, w));
+    movedF.forEach(([f, p]) => f.parent = p);
+    movedW.forEach(([w, p]) => w.folder = p);
+    const ids = new Set(LIB.folders.map(f => f.id));   // 그사이 지워진 폴더를 가리키면 최상위로
+    LIB.folders.forEach(f => { if (f.parent && !ids.has(f.parent)) f.parent = null; });
+    LIB.stories.forEach(w => { if (w.folder && !ids.has(w.folder)) w.folder = null; });
+    return true;
+  };
+}
+function afterTreeOp(msg, undo){
+  ensureCurrent(); change(); saveUI(); renderShell();
+  undoToast(msg, () => {
+    if (!undo()) { toast('되돌리지 못했습니다'); return; }
+    ensureCurrent(); change(); saveUI(); renderShell(); toast('되돌렸습니다');
+  });
+}
 function deleteFolder(fid){
   const f = folderById(fid), ids = descendants(fid); ids.add(fid);
   const n = LIB.stories.filter(w => ids.has(w.folder)).length, sub = ids.size - 1;
-  const detail = [sub ? `하위 폴더 ${sub}개` : '', n ? `작품 ${n}편` : ''].filter(Boolean).join('와 ');
-  askConfirm(`"${f.name}" 폴더를 삭제할까요?${detail ? ` 안에 있는 ${detail}도 함께 지워집니다.` : ''}`, '삭제', () => {
+  const removeAll = () => afterTreeOp(`"${f.name}" 폴더를 삭제했습니다`, treeOp(() => {
     LIB.folders = LIB.folders.filter(x => !ids.has(x.id));
     LIB.stories = LIB.stories.filter(w => !ids.has(w.folder));
-    ensureCurrent(); change(); saveUI(); renderShell();
-  });
+  }));
+  if (!n && !sub) { askConfirm(`"${f.name}" 폴더를 삭제할까요?`, '삭제', removeAll); return; }
+  const p = f.parent || null, dest = p ? `"${folderById(p).name}" 폴더로` : '서재 최상위로';
+  const detail = [sub ? `하위 폴더 ${sub}개` : '', n ? `작품 ${n}편` : ''].filter(Boolean).join('와 ');
+  const m = openModal(`<div class="modal-head"><h3>"${esc(f.name)}" 폴더 삭제</h3></div>
+    <div class="modal-body">이 폴더 안에 ${esc(detail)}이 있습니다.<br><b>폴더만 삭제</b>하면 안에 있던 ${n && sub ? '작품과 하위 폴더는' : n ? '작품은' : '하위 폴더는'} ${esc(dest)} 옮겨집니다.</div>
+    <div class="modal-foot"><button class="btn danger" data-m="all">내용까지 모두 삭제</button><span class="spacer"></span><button class="btn" data-m="no">취소</button><button class="btn primary" data-m="keep">폴더만 삭제</button></div>`, 'sm');
+  m.querySelector('[data-m="no"]').onclick = () => closeModal();
+  m.querySelector('[data-m="all"]').onclick = () => { closeModal(true); removeAll(); };
+  m.querySelector('[data-m="keep"]').onclick = () => {
+    closeModal(true);
+    if (p) { revealFolder(p); openSet.add(p); }
+    afterTreeOp(`"${f.name}" 폴더를 삭제하고 안의 내용을 ${dest} 옮겼습니다`, treeOp(() => {
+      subFolders(fid).forEach(x => x.parent = p);
+      worksIn(fid).forEach(w => w.folder = p);
+      LIB.folders = LIB.folders.filter(x => x !== f);
+    }));
+  };
 }
 function deleteWork(id){
   const w = LIB.stories.find(x => x.id === id);
   askConfirm(`"${w.story.title || '제목 없음'}" 작품을 삭제할까요? 인물, 장면, 관계가 모두 지워집니다.`, '삭제', () => {
-    LIB.stories = LIB.stories.filter(x => x !== w);
-    ensureCurrent(); change(); saveUI(); renderShell();
+    afterTreeOp(`"${w.story.title || '제목 없음'}" 작품을 삭제했습니다`, treeOp(() => { LIB.stories = LIB.stories.filter(x => x !== w); }));
   });
 }
 function duplicateWork(id){
@@ -270,8 +315,18 @@ function chipHTML(id, pov){
   return `<span class="chip${pov ? ' pov' : ''}" style="--c:${esc(c.color)}" title="${pov ? '시점 인물' : ''}"><i></i>${esc(c.name)}</span>`;
 }
 function toast(msg){
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.querySelectorAll('.toast').forEach(x => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+function undoToast(msg, onUndo){   // 삭제 직후 잠시 "되돌리기" 버튼을 보여 준다
+  document.querySelectorAll('.toast').forEach(x => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
+  const s = document.createElement('span'); s.textContent = msg;
+  const b = document.createElement('button'); b.className = 'toast-btn'; b.type = 'button'; b.textContent = '되돌리기';
+  const timer = setTimeout(() => t.remove(), 10000);
+  b.onclick = () => { clearTimeout(timer); t.remove(); onUndo(); };
+  t.append(s, b); document.body.appendChild(t);
 }
 
 /* ---------- shell ---------- */
@@ -482,7 +537,7 @@ function viewCharacters(){
   const count = id => S.scenes.filter(s => (s.chars||[]).includes(id) || s.pov === id).length;
   const cards = S.characters.map(c => `
     <button class="ccard" style="--c:${esc(c.color)}" data-open-char="${c.id}">
-      <div class="nm">${esc(c.name || '이름 없음')}<span class="role">${esc(c.role||'기타')}</span>${c.age ? `<span class="small muted" style="font-family:var(--font-body)">${esc(c.age)}세</span>` : ''}</div>
+      <div class="nm">${esc(c.name || '이름 없음')}<span class="role">${esc(c.role||'기타')}</span>${c.age ? `<span class="small muted" style="font-family:var(--font-body)">${esc(ageText(c.age))}</span>` : ''}</div>
       ${c.summary ? `<div class="small">${esc(c.summary)}</div>` : ''}
       <dl>
         ${c.want ? `<dt>원하는 것</dt><dd>${esc(c.want)}</dd>` : ''}
@@ -743,7 +798,7 @@ function outlineText(){
   if (st.synopsis) L.push('', '[시놉시스]', st.synopsis);
   L.push('', '[등장인물]');
   S.characters.forEach(c => {
-    L.push(`- ${c.name} (${[c.role, c.age && c.age + '세'].filter(Boolean).join(', ')})${c.summary ? ': ' + c.summary : ''}`);
+    L.push(`- ${c.name} (${[c.role, ageText(c.age)].filter(Boolean).join(', ')})${c.summary ? ': ' + c.summary : ''}`);
     [['원하는 것', c.want], ['필요한 것', c.need], ['두려움', c.fear], ['변화', c.arc]].forEach(([k, v]) => { if (v) L.push(`    ${k}: ${v}`); });
   });
   L.push('', `[플롯 · ${(STRUCTS[st.structure]||STRUCTS.three).name}]`);
@@ -909,12 +964,15 @@ function failed(e){
   renderNotice(); renderStatus();
 }
 
+/* 고칠 때마다 커밋이 쌓이지 않도록, 첫 변경 뒤 SAVE_DELAY가 지나면 그동안의 변경을 한 번에 올린다.
+   계속 입력 중이어도 SAVE_DELAY 안에는 반드시 저장된다. 화면을 떠나거나 앱을 닫을 때는 바로 저장한다. */
+const SAVE_DELAY = 30000;
 function scheduleSave(){
-  if (!gh || sync === 'conflict' || sync === 'auth') return;
-  clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 4000);
+  if (!gh || sync === 'conflict' || sync === 'auth' || saveTimer) return;
+  saveTimer = setTimeout(flushSave, SAVE_DELAY);
 }
 async function flushSave(){
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
   if (!gh || !dirty || sync === 'conflict' || sync === 'auth' || sync === 'checking') return;
   if (saving) { again = true; return saving; }
   saving = (async () => {
