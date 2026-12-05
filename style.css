@@ -278,3 +278,25 @@ nav.tabs .count:empty{display:none}
 @media (max-width:600px){.gh-grid{grid-template-columns:minmax(0,1fr)}.idea-new{flex-direction:column;align-items:stretch}}
 .toast:has(.toast-btn){display:flex;gap:12px;align-items:center;max-width:calc(100vw - 32px)}
 .toast-btn{background:none;border:0;padding:2px 4px;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;white-space:nowrap}
+
+/* ---- 2차 창작 ---- */
+.fan-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.fan-wide{grid-column:1/-1}
+.fact-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fact-col{--k:var(--accent);border:1px solid var(--line);border-top:3px solid var(--k);border-radius:var(--radius);padding:12px;background:var(--col);display:flex;flex-direction:column;gap:8px;min-width:0}
+.fact-col[data-kind="fanon"]{--k:var(--warn)}
+.fact-col h3{margin:0;font-family:var(--font-display);font-size:16px;color:var(--k);display:flex;align-items:center;gap:8px}
+.fact-col > p{margin:0}
+.fact-list{display:flex;flex-direction:column;gap:8px}
+.fact{background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow)}
+.fact textarea,.fact input,.fact-new textarea{border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;font-size:14px;color:var(--ink);width:100%;resize:vertical;line-height:1.5}
+.fact textarea:focus,.fact input:focus,.fact-new textarea:focus{border-color:var(--accent);outline:none;background:var(--bg)}
+.fact-foot{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.fact-foot input{flex:1 1 140px;font-size:12.5px;color:var(--muted)}
+.fact-foot .btn{font-size:12.5px;padding:3px 8px}
+.fact-new{display:flex;gap:6px;align-items:flex-end}
+.fact-new textarea{flex:1;border-color:var(--line);background:var(--surface)}
+.origin{font-family:var(--font-body);font-size:12px;font-weight:500;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.origin[data-origin="oc"]{border-color:var(--warn);color:var(--warn)}
+@media (max-width:860px){.fan-layout,.fact-cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.field textarea,.field input,.fact textarea,.fact input,.fact-new textarea{font-size:16px}.fact-foot input{flex-basis:100%}.fact-foot .btn:first-of-type{margin-left:auto}}

@@ -11,6 +11,9 @@ const STRUCTS = {
 const ACT_HUES = ['#4352c8','#12897a','#c27b0c','#c9445f','#7b4cc6'];
 const ROLES = ['주인공','조력자','적대자','조연','멘토','기타'];
 const STATUS = {idea:'아이디어', draft:'초안', done:'완성'};
+const KINDS = {original:'오리지널', fan:'2차 창작'};
+const ORIGINS = {canon:'원작 인물', oc:'오리지널 인물'};
+const FACTS = {canon:'캐논', fanon:'날조'};
 const REL = {ally:['우호','#2b8a64'], enemy:['적대','#c8463a'], love:['애정','#c9497f'], family:['가족','#b7801a'], complex:['복잡','#7d55c7'], other:['기타','#6b7180']};
 const COLORS = ['#4f5bd5','#d0583c','#2e9a76','#c08a1e','#9b4fc4','#2b86c5','#c2457a','#5f6b7a'];
 
@@ -25,7 +28,7 @@ const ICON_SIDE = '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.8" y="
 
 function blankWork(title, folder){
   return {id: uid('w'), folder: folder || null, updatedAt: Date.now(),
-    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three'}, characters:[], scenes:[], relations:[]};
+    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three', kind:'original'}, characters:[], scenes:[], relations:[], facts:[]};
 }
 /* ---------- 데이터 검증 ----------
    GitHub에서 받은 데이터, 백업에서 불러온 데이터는 모두 여기를 거친다.
@@ -59,7 +62,8 @@ function normalize(d){
     const cs = new Set();
     const characters = (Array.isArray(w.characters) ? w.characters : []).filter(c => c && okId(c.id) && !cs.has(c.id) && cs.add(c.id)).map(c => keepText(c, {
       id: c.id, name: str(c.name, 200), role: str(c.role, 50), age: str(c.age, 50), color: COLOR_RE.test(c.color) ? c.color : COLORS[0],
-      summary: str(c.summary), look: str(c.look), personality: str(c.personality), want: str(c.want), need: str(c.need), fear: str(c.fear), arc: str(c.arc), notes: str(c.notes)}, []));
+      summary: str(c.summary), look: str(c.look), personality: str(c.personality), want: str(c.want), need: str(c.need), fear: str(c.fear), arc: str(c.arc), notes: str(c.notes),
+      origin: ORIGINS[c.origin] ? c.origin : '', canon: str(c.canon), interp: str(c.interp)}, []));
     const ss = new Set();
     const scenes = (Array.isArray(w.scenes) ? w.scenes : []).filter(s => s && okId(s.id) && !ss.has(s.id) && ss.add(s.id)).map(s => keepText(s, {
       id: s.id, act: num(s.act, 0, 9, 0), title: str(s.title, 300), summary: str(s.summary),
@@ -68,10 +72,15 @@ function normalize(d){
     const rs = new Set();
     const relations = (Array.isArray(w.relations) ? w.relations : []).filter(r => r && okId(r.id) && !rs.has(r.id) && rs.add(r.id) && cs.has(r.a) && cs.has(r.b))
       .map(r => ({id: r.id, a: r.a, b: r.b, type: REL[r.type] ? r.type : 'other', label: str(r.label, 200)}));
+    const ks = new Set();   // 2차 창작: 캐논/날조 설정 목록
+    const facts = (Array.isArray(w.facts) ? w.facts : []).filter(f => f && okId(f.id) && !ks.has(f.id) && ks.add(f.id))
+      .map(f => ({id: f.id, kind: FACTS[f.kind] ? f.kind : 'canon', text: str(f.text), src: str(f.src, 300)}));
     let id = okId(w.id) ? w.id : uid('w'); while (wseen.has(id)) id = uid('w'); wseen.add(id);
     return {id, folder: fseen.has(w.folder) ? w.folder : null, updatedAt: num(w.updatedAt, 0, 1e14, 0),
-      story: keepText(st, {title: str(st.title, 300), logline: str(st.logline), genre: str(st.genre, 200), theme: str(st.theme), synopsis: str(st.synopsis, 200000), structure: STRUCTS[st.structure] ? st.structure : 'three'}, []),
-      characters, scenes, relations};
+      story: keepText(st, {title: str(st.title, 300), logline: str(st.logline), genre: str(st.genre, 200), theme: str(st.theme), synopsis: str(st.synopsis, 200000), structure: STRUCTS[st.structure] ? st.structure : 'three',
+        kind: KINDS[st.kind] ? st.kind : 'original', fandom: str(st.fandom, 300), medium: str(st.medium, 100), source: str(st.source, 1000), canonWorld: str(st.canonWorld, 100000),
+        au: str(st.au, 300), timing: str(st.timing, 1000), divergence: str(st.divergence), pairing: str(st.pairing, 500), tags: str(st.tags, 2000), warnings: str(st.warnings)}, []),
+      characters, scenes, relations, facts};
   });
   const iseen = new Set();
   const inbox = (Array.isArray(d.inbox) ? d.inbox : []).filter(i => i && okId(i.id) && !iseen.has(i.id) && iseen.add(i.id))
@@ -95,7 +104,11 @@ let openSet = new Set(readLS(OPENKEY) || LIB.folders.map(f => f.id));
 function saveUI(){ try { localStorage.setItem(OPENKEY, JSON.stringify([...openSet])); localStorage.setItem(CURKEY, S.id); } catch(e) {} }
 
 let dirty = !!meta.dirty;
-const TABS = ['overview','characters','plot','relations','inbox'];
+const TABS = ['overview','fan','characters','plot','relations','inbox'];
+const isFan = () => S.story.kind === 'fan';
+const facts = () => S.facts || (S.facts = []);
+const tabList = () => [['overview','개요']].concat(isFan() ? [['fan','2차 창작']] : [], [['characters','등장인물'],['plot','플롯 보드'],['relations','관계도'],['inbox','글감함']]);
+function fixTab(){ if (tab === 'fan' && !isFan()) tab = 'overview'; }
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plot';
 let focusChar = '';
 let sideOpen = window.innerWidth > 900;
@@ -332,6 +345,7 @@ function undoToast(msg, onUndo){   // 삭제 직후 잠시 "되돌리기" 버튼
 /* ---------- shell ---------- */
 const root = $('#root');
 function renderShell(){
+  fixTab();
   root.innerHTML = `
   <div class="app${sideOpen ? '' : ' side-hidden'}">
     <aside class="side" aria-label="작품 서재">
@@ -348,7 +362,7 @@ function renderShell(){
         <div class="titlebox"><span class="crumbs" id="crumbs"></span>
           <input class="story-title" id="story-title" aria-label="작품 제목" placeholder="작품 제목" value="${esc(S.story.title)}"></div>
         <nav class="tabs" aria-label="화면">
-          ${[['overview','개요'],['characters','등장인물'],['plot','플롯 보드'],['relations','관계도'],['inbox','글감함']].map(([k,l]) => `<button data-tab="${k}"${tab===k?' aria-current="page"':''}>${l}${k==='inbox'?'<span class="count" id="inbox-n"></span>':''}</button>`).join('')}
+          ${tabList().map(([k,l]) => `<button data-tab="${k}"${tab===k?' aria-current="page"':''}>${l}${k==='inbox'?'<span class="count" id="inbox-n"></span>':''}</button>`).join('')}
         </nav>
         <div class="top-right">
           <span id="status"></span>
@@ -447,12 +461,15 @@ function ideaAct(a, id){
 const main = () => $('#main');
 function renderMain(){
   const m = main(); if (!m) return;
+  fixTab();
   if (tab === 'overview') m.innerHTML = viewOverview();
+  else if (tab === 'fan') m.innerHTML = viewFan();
   else if (tab === 'characters') m.innerHTML = viewCharacters();
   else if (tab === 'relations') m.innerHTML = viewRelations();
   else if (tab === 'inbox') m.innerHTML = viewInbox();
   else m.innerHTML = viewPlot();
   if (tab === 'overview') bindOverview();
+  if (tab === 'fan') bindFan();
   if (tab === 'relations') bindRelations();
   if (tab === 'inbox') bindInbox();
 }
@@ -537,7 +554,7 @@ function viewCharacters(){
   const count = id => S.scenes.filter(s => (s.chars||[]).includes(id) || s.pov === id).length;
   const cards = S.characters.map(c => `
     <button class="ccard" style="--c:${esc(c.color)}" data-open-char="${c.id}">
-      <div class="nm">${esc(c.name || '이름 없음')}<span class="role">${esc(c.role||'기타')}</span>${c.age ? `<span class="small muted" style="font-family:var(--font-body)">${esc(ageText(c.age))}</span>` : ''}</div>
+      <div class="nm">${esc(c.name || '이름 없음')}<span class="role">${esc(c.role||'기타')}</span>${isFan() && c.origin ? `<span class="origin" data-origin="${c.origin}">${c.origin === 'oc' ? '오리캐' : '원작'}</span>` : ''}${c.age ? `<span class="small muted" style="font-family:var(--font-body)">${esc(ageText(c.age))}</span>` : ''}</div>
       ${c.summary ? `<div class="small">${esc(c.summary)}</div>` : ''}
       <dl>
         ${c.want ? `<dt>원하는 것</dt><dd>${esc(c.want)}</dd>` : ''}
@@ -628,7 +645,9 @@ function viewOverview(){
         <label class="field full">로그라인<span class="help">주인공 · 목표 · 장애물을 한두 문장으로</span><textarea data-story="logline" rows="2">${esc(st.logline)}</textarea></label>
         <label class="field half">장르<input data-story="genre" value="${esc(st.genre)}"></label>
         <label class="field">구조<select data-story="structure">${Object.entries(STRUCTS).map(([k,v]) => `<option value="${k}"${st.structure===k?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
-        <label class="field full">주제<input data-story="theme" value="${esc(st.theme)}"></label>
+        <label class="field">작품 종류<select data-story="kind">${Object.entries(KINDS).map(([k,v]) => `<option value="${k}"${(st.kind||'original')===k?' selected':''}>${v}</option>`).join('')}</select></label>
+        <label class="field half">주제<input data-story="theme" value="${esc(st.theme)}"></label>
+        ${isFan() ? '<p class="small muted full" style="margin:-4px 0 0">2차 창작으로 표시한 작품에는 <b>2차 창작</b> 탭이 생깁니다. 원작 정보, 캐논·날조 설정, 게시 정보를 그곳에 정리하세요.</p>' : ''}
         <label class="field full">시놉시스<textarea data-story="synopsis" rows="9">${esc(st.synopsis)}</textarea></label>
       </div>
     </div>
@@ -654,8 +673,79 @@ function viewOverview(){
 function bindOverview(){
   main().querySelectorAll('[data-story]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
     S.story[el.dataset.story] = el.value; change();
-    if (el.tagName === 'SELECT') renderMain();
+    if (el.dataset.story === 'kind') renderShell();   // 탭 목록이 바뀐다
+    else if (el.tagName === 'SELECT') renderMain();
   }));
+}
+
+/* ---- 2차 창작 ---- */
+function viewFan(){
+  const st = S.story, F = facts();
+  const fld = (k, label, o) => { o = o || {};
+    const help = o.help ? `<span class="help">${esc(o.help)}</span>` : '';
+    const ph = o.ph ? ` placeholder="${esc(o.ph)}"` : '';
+    return `<label class="field ${o.cls || 'full'}">${label}${help}${o.rows ? `<textarea data-story="${k}" rows="${o.rows}"${ph}>${esc(st[k])}</textarea>` : `<input data-story="${k}" value="${esc(st[k])}"${ph}>`}</label>`; };
+  const item = f => `<div class="fact" data-fact="${f.id}">
+      <textarea data-fact-f="text" rows="2" aria-label="${FACTS[f.kind]} 설정">${esc(f.text)}</textarea>
+      <div class="fact-foot"><input data-fact-f="src" value="${esc(f.src)}" placeholder="${f.kind === 'canon' ? '출처 (예: 3권 12화)' : '근거·메모'}" aria-label="출처">
+        <button class="btn ghost" type="button" data-act="fact-flip" data-id="${f.id}">${f.kind === 'canon' ? '날조로 옮기기' : '캐논으로 옮기기'}</button>
+        <button class="btn ghost" type="button" data-act="fact-del" data-id="${f.id}">삭제</button></div>
+    </div>`;
+  const col = (k, desc, ph) => { const list = F.filter(f => f.kind === k);
+    return `<section class="fact-col" data-kind="${k}"><h3>${FACTS[k]} <span class="tcount">${list.length}</span></h3><p class="small muted">${desc}</p>
+      <div class="fact-list">${list.map(item).join('') || '<p class="small muted">아직 없습니다.</p>'}</div>
+      <form class="fact-new" data-fact-new="${k}"><textarea rows="2" placeholder="${ph}" aria-label="새 ${FACTS[k]} 설정"></textarea><button class="btn">추가</button></form></section>`; };
+  return `<div class="fan-layout">
+    <div class="panel"><h2 class="sec">원작 정보</h2><div class="form">
+      ${fld('fandom', '원작 제목', {cls: 'half'})}${fld('medium', '매체', {cls: '', ph: '웹소설, 만화, 게임…'})}
+      ${fld('source', '참고한 범위', {help: '어디까지 읽고 보고 썼는지', ph: '예: 본편 완결, 외전 2권까지'})}
+      ${fld('canonWorld', '원작 세계관 · 설정 메모', {rows: 6, ph: '용어, 지명, 능력 체계, 사건 연표처럼 자주 찾아보는 원작 설정'})}
+    </div></div>
+    <div class="panel"><h2 class="sec">AU · 시점</h2><div class="form">
+      ${fld('au', 'AU 종류', {help: '원작 세계관 그대로면 비워 두세요', ph: '예: 현대 AU, 학원 AU'})}
+      ${fld('timing', '원작 시점', {ph: '예: 본편 2부 직후, 원작 엔딩 3년 뒤'})}
+      ${fld('divergence', '원작과 달라진 점', {rows: 4, ph: '어디서부터 원작과 갈라지는지, 무엇이 바뀌었는지'})}
+    </div></div>
+    <div class="panel fan-wide"><h2 class="sec">게시 정보</h2><div class="form">
+      ${fld('pairing', '커플링', {cls: '', ph: '예: A×B, 논CP'})}${fld('tags', '태그', {cls: 'half', help: '쉼표로 구분', ph: '예: 일상, 구원, 해피엔딩'})}
+      ${fld('warnings', '주의사항', {rows: 3, help: '읽기 전에 알려야 할 내용', ph: '예: 캐릭터 사망, 원작 결말 스포일러'})}
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><span class="small muted">작품 제목, 원작, 커플링, 태그, 주의사항을 게시판에 붙여 넣기 좋게 복사합니다.</span><span class="spacer"></span><button class="btn" data-act="fan-copy">게시용 정보 복사</button></div></div>
+    <div class="panel fan-wide"><h2 class="sec">캐논 / 날조 설정</h2>
+      <div class="fact-cols">${col('canon', '원작에서 확인된 사실. 출처를 적어 두면 다시 찾기 쉽습니다.', '예: 주인공은 왼손잡이다')}${col('fanon', '원작에 없는, 내가 지어내거나 해석한 설정.', '예: 둘은 어릴 때 한 번 만난 적이 있다')}</div>
+    </div>
+  </div>`;
+}
+function bindFan(){
+  const m = main();
+  m.querySelectorAll('[data-story]').forEach(el => el.addEventListener('input', () => { S.story[el.dataset.story] = el.value; change(); }));
+  m.querySelectorAll('[data-fact]').forEach(box => {
+    const f = facts().find(x => x.id === box.dataset.fact); if (!f) return;
+    box.querySelectorAll('[data-fact-f]').forEach(el => el.addEventListener('input', () => { f[el.dataset.factF] = el.value; change(); }));
+  });
+  m.querySelectorAll('[data-fact-new]').forEach(form => form.addEventListener('submit', e => {
+    e.preventDefault();
+    const ta = form.querySelector('textarea'), v = str(ta.value).trim(); if (!v) { ta.focus(); return; }
+    const k = form.dataset.factNew;
+    facts().push({id: uid('k'), kind: k, text: v, src: ''}); change(); renderMain();
+    const again = main().querySelector(`[data-fact-new="${k}"] textarea`); if (again) again.focus();
+  }));
+}
+function factAct(a, id){
+  const f = facts().find(x => x.id === id); if (!f) return;
+  if (a === 'fact-flip') { f.kind = f.kind === 'canon' ? 'fanon' : 'canon'; change(); renderMain(); toast(`${FACTS[f.kind]}(으)로 옮겼습니다`); }
+  if (a === 'fact-del') askConfirm('이 설정을 삭제할까요?', '삭제', () => { S.facts = facts().filter(x => x !== f); change(); });
+}
+function postingText(){
+  const st = S.story, L = [];
+  const add = (k, v) => { v = String(v || '').trim(); if (v) L.push(k ? `${k}: ${v}` : v); };
+  add('', st.title);
+  add('원작', [st.fandom, st.medium && `(${st.medium})`].filter(Boolean).join(' '));
+  add('커플링', st.pairing);
+  add('AU', st.au); add('시점', st.timing);
+  add('태그', String(st.tags || '').split(/[,，]/).map(t => t.trim()).filter(Boolean).map(t => '#' + t.replace(/\s+/g, '_')).join(' '));
+  if (String(st.warnings || '').trim()) L.push('', '[주의사항]', st.warnings.trim());
+  return L.join('\n');
 }
 
 /* ---------- modal ---------- */
@@ -757,7 +847,9 @@ function editChar(id){
       <label class="field">역할<select data-f="role">${ROLES.map(r => `<option${c.role===r?' selected':''}>${r}</option>`).join('')}</select></label>
       ${f('age','나이')}
       <div class="field">색<div class="swatches">${COLORS.map(col => `<button type="button" style="--c:${col}" data-col="${col}" aria-label="색 ${col}" aria-pressed="${c.color===col}"></button>`).join('')}</div></div>
+      ${isFan() ? `<label class="field">구분<select data-f="origin"><option value=""${c.origin ? '' : ' selected'}>정하지 않음</option>${Object.entries(ORIGINS).map(([k, l]) => `<option value="${k}"${c.origin === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       ${f('summary','한 줄 소개','',2)}
+      ${isFan() && c.origin === 'canon' ? f('canon', '원작 설정', '원작에서 확인된 모습과 설정', 3) + f('interp', '내 해석 · 바꾼 점', '이 작품에서 원작과 다르게 그리는 부분', 3) : ''}
       <label class="field half">외모<textarea data-f="look" rows="2">${esc(c.look)}</textarea></label>
       <label class="field">두려움<textarea data-f="fear" rows="2">${esc(c.fear)}</textarea></label>
       ${f('personality','성격','',2)}
@@ -767,7 +859,10 @@ function editChar(id){
       ${f('notes','메모','',3)}
     </div></div>
     <div class="modal-foot"><button class="btn danger" data-m="del">인물 삭제</button><span class="spacer"></span><button class="btn primary" data-m="close">완료</button></div>`);
-  bindFields(m, c, k => { if (k === 'name') $('#m-dot', m).textContent = (c.name||'?').slice(0,1); });
+  bindFields(m, c, k => {
+    if (k === 'name') $('#m-dot', m).textContent = (c.name||'?').slice(0,1);
+    if (k === 'origin') editChar(c.id);   // 원작 인물일 때만 보이는 칸이 있어 다시 그린다
+  });
   m.querySelectorAll('[data-col]').forEach(b => b.onclick = () => {
     c.color = b.dataset.col; m.querySelectorAll('[data-col]').forEach(x => x.setAttribute('aria-pressed', x === b));
     $('#m-dot', m).style.background = c.color; change();
@@ -783,7 +878,7 @@ function editChar(id){
 }
 function addChar(){
   const used = new Set(S.characters.map(c => c.color));
-  const c = {id: uid('c'), name: '', role: S.characters.length ? '조연' : '주인공', age: '', color: COLORS.find(x => !used.has(x)) || COLORS[S.characters.length % COLORS.length],
+  const c = {id: uid('c'), name: '', role: S.characters.length ? '조연' : '주인공', age: '', origin: isFan() ? 'canon' : '', canon: '', interp: '', color: COLORS.find(x => !used.has(x)) || COLORS[S.characters.length % COLORS.length],
     summary:'', look:'', personality:'', want:'', need:'', fear:'', arc:'', notes:''};
   S.characters.push(c); change(); renderMain(); editChar(c.id);
 }
@@ -795,11 +890,19 @@ function outlineText(){
   if (st.genre) L.push('장르: ' + st.genre);
   if (st.logline) L.push('로그라인: ' + st.logline);
   if (st.theme) L.push('주제: ' + st.theme);
+  if (st.kind === 'fan') {
+    L.push('', '[2차 창작]');
+    [['원작', [st.fandom, st.medium && `(${st.medium})`].filter(Boolean).join(' ')], ['참고한 범위', st.source], ['AU', st.au], ['원작 시점', st.timing],
+     ['커플링', st.pairing], ['태그', st.tags]].forEach(([k, v]) => { if (v) L.push(`${k}: ${v}`); });
+    if (st.divergence) L.push('원작과 달라진 점: ' + st.divergence);
+    if (st.warnings) L.push('주의사항: ' + st.warnings);
+    if (st.canonWorld) L.push('', '[원작 세계관 · 설정]', st.canonWorld);
+  }
   if (st.synopsis) L.push('', '[시놉시스]', st.synopsis);
   L.push('', '[등장인물]');
   S.characters.forEach(c => {
-    L.push(`- ${c.name} (${[c.role, ageText(c.age)].filter(Boolean).join(', ')})${c.summary ? ': ' + c.summary : ''}`);
-    [['원하는 것', c.want], ['필요한 것', c.need], ['두려움', c.fear], ['변화', c.arc]].forEach(([k, v]) => { if (v) L.push(`    ${k}: ${v}`); });
+    L.push(`- ${c.name} (${[st.kind === 'fan' && c.origin ? (c.origin === 'oc' ? '오리캐' : '원작') : '', c.role, ageText(c.age)].filter(Boolean).join(', ')})${c.summary ? ': ' + c.summary : ''}`);
+    [['원작 설정', st.kind === 'fan' && c.canon], ['내 해석', st.kind === 'fan' && c.interp], ['원하는 것', c.want], ['필요한 것', c.need], ['두려움', c.fear], ['변화', c.arc]].forEach(([k, v]) => { if (v) L.push(`    ${k}: ${v}`); });
   });
   L.push('', `[플롯 · ${(STRUCTS[st.structure]||STRUCTS.three).name}]`);
   acts().forEach((a, i) => {
@@ -810,6 +913,11 @@ function outlineText(){
       if (s.summary) L.push('   ' + s.summary);
       if (who) L.push('   인물: ' + who);
     });
+  });
+  if (st.kind === 'fan') ['canon', 'fanon'].forEach(k => {
+    const list = facts().filter(f => f.kind === k && f.text.trim()); if (!list.length) return;
+    L.push('', `[${FACTS[k]} 설정]`);
+    list.forEach(f => L.push(`- ${f.text.trim()}${f.src.trim() ? ` (${f.src.trim()})` : ''}`));
   });
   if (S.relations.length) {
     L.push('', '[관계]');
@@ -828,13 +936,13 @@ function importData(d){
     LIB.folders.push(holder);
     (d.folders || []).forEach(f => LIB.folders.push({id: fmap[f.id], name: f.name || '폴더', parent: f.parent && fmap[f.parent] ? fmap[f.parent] : holder.id}));
     const added = d.stories.map(w => ({id: uid('w'), folder: w.folder && fmap[w.folder] ? fmap[w.folder] : holder.id, updatedAt: Date.now(),
-      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || []}));
+      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || [], facts: w.facts || []}));
     LIB.stories.push(...added); openSet.add(holder.id);
     if (added[0]) S = added[0];
     return `${added.length}편을 "불러온 서재" 폴더에 넣었습니다`;
   }
   if (d && d.story && Array.isArray(d.characters) && Array.isArray(d.scenes)) {   // 작품 하나
-    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || []};
+    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || [], facts: d.facts || []};
     LIB.stories.push(w); S = w;
     return `"${w.story.title || '제목 없음'}"을(를) 새 작품으로 추가했습니다`;
   }
@@ -1130,6 +1238,8 @@ document.addEventListener('click', e => {
     if (a === 'use-local') return askConfirm('GitHub에 있는 다른 기기의 최신 저장본을 이 기기 내용으로 덮어씁니다. 이전 버전은 GitHub 기록에서 되살릴 수 있습니다.', '덮어쓰기', () => resolveConflict(false));
     if (a === 'idea-pull') return pullInbox(true);
     if (a.startsWith('idea-')) return ideaAct(a, act.dataset.id);
+    if (a.startsWith('fact-')) return factAct(a, act.dataset.id);
+    if (a === 'fan-copy') { const t = postingText(); return navigator.clipboard.writeText(t).then(() => toast('게시용 정보를 복사했습니다'), () => toast('복사하지 못했습니다')); }
     if (a === 'toggle-side') { sideOpen = !sideOpen; $('.app').classList.toggle('side-hidden', !sideOpen); if (tab === 'plot') { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); } return; }
     if (a === 'new-work') return newWork(null);
     if (a === 'new-folder') return newFolder(null);
