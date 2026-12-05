@@ -35,7 +35,7 @@ button{cursor:pointer}
 .app{display:grid;grid-template-columns:272px minmax(0,1fr);height:100%}
 .app.side-hidden{grid-template-columns:minmax(0,1fr)}
 .app.side-hidden .side{display:none}
-.workspace{height:100%;overflow:auto;min-width:0}
+.workspace{height:100%;overflow-y:auto;overflow-x:hidden;min-width:0}   /* 가로 스크롤은 보드·곡선·표 안에서만 */
 .scrim{display:none}
 
 /* 서재(폴더 트리) */
@@ -91,10 +91,14 @@ header.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bot
 .story-title{font-family:var(--font-display);font-size:20px;font-weight:700;border:1px solid transparent;background:transparent;
   border-radius:8px;padding:2px 8px;min-width:0;width:100%}
 .story-title:hover{border-color:var(--line)} .story-title:focus{border-color:var(--accent);outline:none;background:var(--bg)}
-nav.tabs{display:flex;gap:2px;background:var(--sunk);padding:3px;border-radius:9px;overflow-x:auto}
+nav.tabs{display:flex;gap:2px;background:var(--sunk);padding:3px;border-radius:9px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
 nav.tabs button{border:0;background:transparent;padding:6px 14px;border-radius:7px;color:var(--muted);white-space:nowrap;font-weight:500}
 nav.tabs button[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
-.top-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+.top-right{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;min-width:0;max-width:100%}
+#save-slot:empty{display:none}
+/* 연결 안 된 상태에서는 "GitHub 연결" 버튼이 같은 일을 하므로 따로 있는 GitHub 버튼은 숨긴다 */
+.top-right:has(#save-slot [data-act="github"]) > [data-act="github"]{display:none}
 #status{font-size:13px;color:var(--muted);white-space:nowrap}
 #status.dirty{color:var(--warn)}
 
@@ -114,6 +118,8 @@ main{padding:20px;max-width:1500px;margin:0 auto}
 .toolbar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .toolbar select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:14px;color:var(--ink)}
 .spacer{flex:1}
+.tb-pair{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.tb-pair select{min-width:0;max-width:100%}
 h2.sec{font-family:var(--font-display);font-size:17px;margin:0 0 10px;text-wrap:balance}
 .panel{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow-panel)}
 .panel > h2.sec,.chart-head{padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
@@ -242,7 +248,10 @@ table.matrix td.actsep,table.matrix th.actsep{border-left:1px dashed var(--line)
   .form{grid-template-columns:1fr 1fr} .form .half{grid-column:1/-1}
 }
 @media (max-width:480px){
-  header.top{padding:10px 16px} main{padding:16px}
+  header.top{padding:10px 16px;position:static} main{padding:16px}   /* 좁은 화면에서는 헤더를 고정하지 않아 작업 공간을 넓힌다 */
+  nav.tabs{width:100%} nav.tabs button{flex:1 0 auto;padding:6px 10px}
+  .top-right{width:100%;margin-left:0;justify-content:flex-start}
+  .top-right #status{flex:1 1 100%}
   .form{grid-template-columns:1fr}
   .board{grid-auto-columns:minmax(240px,85vw)}
 }

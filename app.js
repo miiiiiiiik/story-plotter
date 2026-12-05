@@ -472,8 +472,8 @@ function viewPlot(){
   }).join('');
   return `
   <div class="toolbar">
-    <label for="sel-struct">구조</label><select id="sel-struct" data-act-change="struct">${opts}</select>
-    <label for="sel-focus">인물 강조</label><select id="sel-focus" data-act-change="focus">${copts}</select>
+    <span class="tb-pair"><label for="sel-struct">구조</label><select id="sel-struct" data-act-change="struct">${opts}</select></span>
+    <span class="tb-pair"><label for="sel-focus">인물 강조</label><select id="sel-focus" data-act-change="focus">${copts}</select></span>
     <span class="spacer"></span>
     <div class="legend"><span style="--c:var(--surface)">아이디어</span><span style="--c:var(--warn)">초안</span><span style="--c:var(--good)">완성</span></div>
     <button class="btn primary" data-act="add-scene" data-actidx="0">+ 새 장면</button>
