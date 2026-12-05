@@ -7,9 +7,11 @@
 | 저장소 | 공개 | 내용 |
 |---|---|---|
 | `story-plotter` (이 저장소) | 공개 | 앱 코드만. 작품 데이터나 토큰은 없음 |
-| `story-data` | **비공개** | `library.json`(작품 전체), 이슈(단축어로 보낸 글감) |
+| `story-data` | **비공개** | `library.json`(작품 전체), `manuscripts/<작품 id>/`(원고: `episodes.json` 회차 목록, `<회차 id>.md` 회차 본문), 이슈(단축어로 보낸 글감) |
 
 - 앱은 `story-data`의 `library.json`을 읽고 씁니다. 저장할 때마다 커밋이 남아 이전 버전을 되살릴 수 있습니다.
+- 원고 화면(`write.html`)은 회차 단위로 원고를 씁니다. 플롯(`library.json`)은 읽기만 하고, 원고는 `manuscripts/` 아래 회차별 파일로 따로 저장합니다.
+- 화면 코드는 `app.js`(플롯)와 `write.js`(원고), 둘이 함께 쓰는 데이터 검증·GitHub 통신은 `core.js`에 있습니다.
 - 아이폰 단축어가 `story-data`에 이슈를 만들면, 앱이 열릴 때 글감함으로 가져오고 저장에 성공한 뒤 이슈를 닫습니다.
 
 ## 보안 설계
