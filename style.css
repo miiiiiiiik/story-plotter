@@ -1,27 +1,32 @@
 
 /* 레이아웃: 왼쪽 작품 서재(폴더 트리) + 오른쪽 작업 화면. 플롯 보드는 막마다 고유 색을 가진 열로, 장면은 인덱스카드로 둔다. */
+/* 색: 밝은 화면은 '원고지'(종이 바탕, 먹색 글씨), 어두운 화면은 '밤의 서재'(남색 바탕).
+   포인트 컬러는 두 화면 모두 황토·금빛 계열, 막 색도 같은 계열(1막 남색, 2막 청록, 3막 자주, 4막 주홍, 5막 황토)이고 명도만 다르다. */
 :root{
-  --bg:#e3e6ed; --surface:#ffffff; --ink:#1b1e29; --muted:#565c6e; --line:#d6dae3; --edge:#bfc5d2;
-  --accent:#3845c0; --accent-soft:#e3e6fa; --sunk:#eef0f4; --col:#f4f5f8; --col-head:#e9ecf3; --side-bg:#f6f7fa; --mix:#ffffff;
-  --good:#2b8a64; --bad:#c8463a; --warn:#b7801a;
+  --bg:#efe9dd; --surface:#fffdf8; --ink:#24201b; --muted:#675e52; --line:#e6dece; --edge:#d2c6b0;
+  --accent:#8a5f12; --accent-soft:#f3e7cf; --on-accent:#ffffff; --sunk:#f3ede2; --col:#f8f3ea; --col-head:#efe7d9; --side-bg:#f6f0e5; --mix:#fffdf8;
+  --good:#3b6656; --bad:#a83a2a; --warn:#a8741a;
+  --act1:#3d5a96; --act2:#2f6e5c; --act3:#7a4a8c; --act4:#b0442f; --act5:#8a6418; --head-ink:#ffffff;
   --font-display:"Gowun Batang", "Nanum Myeongjo", serif;
   --font-body:"IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  --radius:10px; --shadow:0 1px 2px rgba(20,24,40,.10), 0 3px 10px rgba(20,24,40,.08);
-  --shadow-panel:0 1px 3px rgba(20,24,40,.08), 0 6px 18px rgba(20,24,40,.06);
+  --radius:10px; --shadow:0 1px 2px rgba(40,30,15,.10), 0 3px 10px rgba(40,30,15,.08);
+  --shadow-panel:0 1px 3px rgba(40,30,15,.08), 0 6px 18px rgba(40,30,15,.06);
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#0e1015; --surface:#1f2331; --ink:#e8eaf1; --muted:#a2a8ba; --line:#33394b; --edge:#454c62;
-    --accent:#909cff; --accent-soft:#2a3052; --sunk:#262b3b; --col:#161922; --col-head:#1b1f2b; --side-bg:#161922; --mix:#1f2331;
-    --good:#4fbf8f; --bad:#ec7a6e; --warn:#e0a948;
-    --shadow:0 1px 3px rgba(0,0,0,.5); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
+    --bg:#11131b; --surface:#1c2030; --ink:#ece8df; --muted:#a7aab8; --line:#2c3144; --edge:#3b4159;
+  --accent:#d9b36a; --accent-soft:#3a3424; --on-accent:#1a1608; --sunk:#252a3c; --col:#171a26; --col-head:#1b1f2b; --side-bg:#171a26; --mix:#1c2030;
+  --good:#5cc3a8; --bad:#ec7a6e; --warn:#e0a948;
+  --act1:#93a8f0; --act2:#5cc3a8; --act3:#c39ae0; --act4:#ec8d6d; --act5:#d9b36a; --head-ink:#12141c;
+  --shadow:0 1px 3px rgba(0,0,0,.5); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0e1015; --surface:#1f2331; --ink:#e8eaf1; --muted:#a2a8ba; --line:#33394b; --edge:#454c62;
-  --accent:#909cff; --accent-soft:#2a3052; --sunk:#262b3b; --col:#161922; --col-head:#1b1f2b; --side-bg:#161922; --mix:#1f2331;
-  --good:#4fbf8f; --bad:#ec7a6e; --warn:#e0a948;
+  --bg:#11131b; --surface:#1c2030; --ink:#ece8df; --muted:#a7aab8; --line:#2c3144; --edge:#3b4159;
+  --accent:#d9b36a; --accent-soft:#3a3424; --on-accent:#1a1608; --sunk:#252a3c; --col:#171a26; --col-head:#1b1f2b; --side-bg:#171a26; --mix:#1c2030;
+  --good:#5cc3a8; --bad:#ec7a6e; --warn:#e0a948;
+  --act1:#93a8f0; --act2:#5cc3a8; --act3:#c39ae0; --act4:#ec8d6d; --act5:#d9b36a; --head-ink:#12141c;
   --shadow:0 1px 3px rgba(0,0,0,.5); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -104,9 +109,7 @@ nav.tabs button[aria-current="page"]{background:var(--surface);color:var(--ink);
 
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 12px;font-size:14px;font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-:root[data-theme="dark"] .btn.primary{color:#11131a}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.primary{color:#11131a}}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.danger{color:var(--bad)} .btn.danger:hover{border-color:var(--bad)}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)} .btn.ghost:hover{color:var(--ink);background:var(--sunk)}
 .btn:disabled{opacity:.6;cursor:default}
@@ -136,9 +139,9 @@ h2.sec{font-family:var(--font-display);font-size:17px;margin:0 0 10px;text-wrap:
 .board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:16px;overflow-x:auto;padding-bottom:8px;align-items:start}
 .col{--h:var(--accent);background:color-mix(in srgb,var(--h) 6%,var(--col));border:1px solid color-mix(in srgb,var(--h) 30%,var(--edge));border-radius:var(--radius);padding:0 10px 10px;min-height:200px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow-panel)}
 .col.over{outline:2px dashed var(--h);outline-offset:2px}
-.col-head{margin:-1px -11px 0;padding:11px 15px 10px;background:var(--h);color:#fff;border-radius:var(--radius) var(--radius) 0 0}
+.col-head{margin:-1px -11px 0;padding:11px 15px 10px;background:var(--h);color:var(--head-ink);border-radius:var(--radius) var(--radius) 0 0}
 .col-head .name{font-family:var(--font-display);font-weight:700;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.col-head .name span{font-family:var(--font-body);font-weight:600;font-size:12px;background:rgba(255,255,255,.22);border-radius:99px;padding:1px 9px;white-space:nowrap}
+.col-head .name span{font-family:var(--font-body);font-weight:600;font-size:12px;background:color-mix(in srgb,var(--head-ink) 20%,transparent);border-radius:99px;padding:1px 9px;white-space:nowrap}
 .col-head .hint{font-size:12px;opacity:.88;line-height:1.4}
 .card{background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;box-shadow:var(--shadow);cursor:grab;
   display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--st,var(--line));transition:opacity .15s}
@@ -261,7 +264,7 @@ table.matrix td.actsep,table.matrix th.actsep{border-left:1px dashed var(--line)
 .notice.warn{background:color-mix(in srgb, var(--warn) 16%, var(--surface));flex-wrap:wrap}
 .notice-btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .notice-btns .btn{margin-left:0}
-nav.tabs .count{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center}
+nav.tabs .count{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-size:11px;line-height:18px;text-align:center}
 nav.tabs .count:empty{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}

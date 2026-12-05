@@ -8,7 +8,8 @@ const STRUCTS = {
   freytag:{name:'5단계 (발단·전개·위기·절정·결말)', acts:[['발단','배경과 인물, 갈등의 씨앗'],['전개','갈등이 고조된다'],['위기','되돌릴 수 없는 선택'],['절정','갈등의 정점'],['결말','해소와 새로운 균형']]},
   hero:{name:'영웅의 여정', acts:[['출발','일상 세계, 모험의 부름, 거부, 조력자와의 만남'],['입문','첫 관문, 시험과 동료, 동굴 접근, 시련'],['귀환','보상, 귀환의 길, 부활, 변화를 안고 돌아옴']]}
 };
-const ACT_HUES = ['#4352c8','#12897a','#c27b0c','#c9445f','#7b4cc6'];
+// 막 색은 테마(밝은 화면/어두운 화면)에 따라 명도만 바뀌고 계열은 같다. 실제 색은 style.css의 --act1~5
+const ACT_HUES = ['var(--act1)','var(--act2)','var(--act3)','var(--act4)','var(--act5)'];
 const ROLES = ['주인공','조력자','적대자','조연','멘토','기타'];
 const STATUS = {idea:'아이디어', draft:'초안', done:'완성'};
 const KINDS = {original:'오리지널', fan:'2차 창작'};
@@ -525,7 +526,7 @@ function tensionSVG(){
   starts.forEach((i, k) => {
     const a = actOf(ord[i]), j = (starts[k+1] ?? ord.length) - 1;
     const x0 = i === 0 ? pl : (x(i-1) + x(i)) / 2, x1 = j === ord.length - 1 ? W - pr : (x(j) + x(j+1)) / 2;
-    bands += `<rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="${H-pb-pt+18}" fill="${hue(a)}" fill-opacity=".07"/><rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="3" fill="${hue(a)}"/>`;
+    bands += `<rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="${H-pb-pt+18}" style="fill:${hue(a)}" fill-opacity=".09"/><rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="3" style="fill:${hue(a)}"/>`;
     labels += `<text x="${x0 + 6}" y="${pt-4}" style="fill:${hue(a)};font-weight:700">${esc(acts()[a][0])}</text>`;
   });
   const pts = ord.map((s, i) => [x(i), y(s.tension)]);
