@@ -14,7 +14,7 @@ const ROLES = ['주인공','조력자','적대자','조연','멘토','기타'];
 const STATUS = {idea:'아이디어', draft:'초안', done:'완성'};
 const KINDS = {original:'오리지널', fan:'2차 창작'};
 const ORIGINS = {canon:'원작 인물', oc:'오리지널 인물'};
-const FACTS = {canon:'캐논', fanon:'날조'};
+const FACTS = {canon:'공식', fanon:'날조'};
 const REL = {ally:['우호','#2b8a64'], enemy:['적대','#c8463a'], love:['애정','#c9497f'], family:['가족','#b7801a'], complex:['복잡','#7d55c7'], other:['기타','#6b7180']};
 const COLORS = ['#4f5bd5','#d0583c','#2e9a76','#c08a1e','#9b4fc4','#2b86c5','#c2457a','#5f6b7a'];
 
@@ -73,7 +73,7 @@ function normalize(d){
     const rs = new Set();
     const relations = (Array.isArray(w.relations) ? w.relations : []).filter(r => r && okId(r.id) && !rs.has(r.id) && rs.add(r.id) && cs.has(r.a) && cs.has(r.b))
       .map(r => ({id: r.id, a: r.a, b: r.b, type: REL[r.type] ? r.type : 'other', label: str(r.label, 200)}));
-    const ks = new Set();   // 2차 창작: 캐논/날조 설정 목록
+    const ks = new Set();   // 2차 창작: 공식/날조 설정 목록
     const facts = (Array.isArray(w.facts) ? w.facts : []).filter(f => f && okId(f.id) && !ks.has(f.id) && ks.add(f.id))
       .map(f => ({id: f.id, kind: FACTS[f.kind] ? f.kind : 'canon', text: str(f.text), src: str(f.src, 300)}));
     let id = okId(w.id) ? w.id : uid('w'); while (wseen.has(id)) id = uid('w'); wseen.add(id);
@@ -350,11 +350,10 @@ function renderShell(){
   root.innerHTML = `
   <div class="app${sideOpen ? '' : ' side-hidden'}">
     <aside class="side" aria-label="작품 서재">
-      <div class="side-head"><span class="brand">스토리 플로터</span><button class="x" data-act="toggle-side" aria-label="서재 닫기">×</button></div>
+      <div class="side-head"><span class="brand">스토리 플로터</span><button class="x side-close" data-act="toggle-side" aria-label="서재 닫기" title="서재 닫기"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M16 10H4.5M9.5 4.5 4 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
       <div class="side-actions"><button class="btn" data-act="new-work">+ 새 작품</button><button class="btn" data-act="new-folder">+ 새 폴더</button></div>
       <div class="side-label">서재</div>
       <div class="tree" id="tree" role="tree"></div>
-      <p class="side-tip">작품이나 폴더를 끌어 다른 폴더에 놓으면 옮겨집니다. 빈 곳에 놓으면 최상위로 나옵니다.</p>
     </aside>
     <div class="scrim" data-act="toggle-side"></div>
     <div class="workspace" id="ws">
@@ -648,7 +647,7 @@ function viewOverview(){
         <label class="field">구조<select data-story="structure">${Object.entries(STRUCTS).map(([k,v]) => `<option value="${k}"${st.structure===k?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
         <label class="field">작품 종류<select data-story="kind">${Object.entries(KINDS).map(([k,v]) => `<option value="${k}"${(st.kind||'original')===k?' selected':''}>${v}</option>`).join('')}</select></label>
         <label class="field half">주제<input data-story="theme" value="${esc(st.theme)}"></label>
-        ${isFan() ? '<p class="small muted full" style="margin:-4px 0 0">2차 창작으로 표시한 작품에는 <b>2차 창작</b> 탭이 생깁니다. 원작 정보, 캐논·날조 설정, 게시 정보를 그곳에 정리하세요.</p>' : ''}
+        ${isFan() ? '<p class="small muted full" style="margin:-4px 0 0">2차 창작으로 표시한 작품에는 <b>2차 창작</b> 탭이 생깁니다. 원작 정보, 공식·날조 설정, 게시 정보를 그곳에 정리하세요.</p>' : ''}
         <label class="field full">시놉시스<textarea data-story="synopsis" rows="9">${esc(st.synopsis)}</textarea></label>
       </div>
     </div>
@@ -689,7 +688,7 @@ function viewFan(){
   const item = f => `<div class="fact" data-fact="${f.id}">
       <textarea data-fact-f="text" rows="2" aria-label="${FACTS[f.kind]} 설정">${esc(f.text)}</textarea>
       <div class="fact-foot"><input data-fact-f="src" value="${esc(f.src)}" placeholder="${f.kind === 'canon' ? '출처 (예: 3권 12화)' : '근거·메모'}" aria-label="출처">
-        <button class="btn ghost" type="button" data-act="fact-flip" data-id="${f.id}">${f.kind === 'canon' ? '날조로 옮기기' : '캐논으로 옮기기'}</button>
+        <button class="btn ghost" type="button" data-act="fact-flip" data-id="${f.id}">${f.kind === 'canon' ? '날조로 옮기기' : '공식으로 옮기기'}</button>
         <button class="btn ghost" type="button" data-act="fact-del" data-id="${f.id}">삭제</button></div>
     </div>`;
   const col = (k, desc, ph) => { const list = F.filter(f => f.kind === k);
@@ -712,7 +711,7 @@ function viewFan(){
       ${fld('warnings', '주의사항', {rows: 3, help: '읽기 전에 알려야 할 내용', ph: '예: 캐릭터 사망, 원작 결말 스포일러'})}
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><span class="small muted">작품 제목, 원작, 커플링, 태그, 주의사항을 게시판에 붙여 넣기 좋게 복사합니다.</span><span class="spacer"></span><button class="btn" data-act="fan-copy">게시용 정보 복사</button></div></div>
-    <div class="panel fan-wide"><h2 class="sec">캐논 / 날조 설정</h2>
+    <div class="panel fan-wide"><h2 class="sec">공식 / 날조 설정</h2>
       <div class="fact-cols">${col('canon', '원작에서 확인된 사실. 출처를 적어 두면 다시 찾기 쉽습니다.', '예: 주인공은 왼손잡이다')}${col('fanon', '원작에 없는, 내가 지어내거나 해석한 설정.', '예: 둘은 어릴 때 한 번 만난 적이 있다')}</div>
     </div>
   </div>`;

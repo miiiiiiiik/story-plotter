@@ -30,7 +30,7 @@
   --shadow:0 1px 3px rgba(0,0,0,.5); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
+html,body,#root{height:100%;margin:0}   /* 페이지 전체가 아니라 본문(.workspace)만 스크롤되게: 서재와 헤더는 제자리 */
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -52,7 +52,6 @@ button{cursor:pointer}
 .side-label{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted);padding:12px 16px 4px}
 .tree{flex:1;overflow:auto;padding:2px 8px 16px;min-height:80px;border-radius:8px}
 .tree.drop-root{background:var(--accent-soft)}
-.side-tip{font-size:12px;color:var(--muted);padding:10px 16px;margin:0;border-top:1px solid var(--line)}
 .trow{display:flex;align-items:center;gap:6px;padding:4px 4px 4px calc(4px + var(--d,0)*18px);border-radius:7px;cursor:pointer;font-size:14px;min-height:32px;user-select:none}
 .trow:hover{background:var(--sunk)}
 .trow.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
@@ -235,6 +234,7 @@ table.matrix td.actsep,table.matrix th.actsep{border-left:1px dashed var(--line)
 .modal-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);align-items:center}
 .x{border:0;background:transparent;font-size:22px;line-height:1;color:var(--muted);padding:4px 8px;border-radius:6px}
 .x:hover{background:var(--sunk);color:var(--ink)}
+.side-close{display:grid;place-items:center;padding:6px}
 .out{width:100%;min-height:200px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px;color:var(--ink)}
 .subtabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .subtabs button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:4px 12px;font-size:13px}
@@ -286,8 +286,8 @@ nav.tabs .count:empty{display:none}
 .fan-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .fan-wide{grid-column:1/-1}
 .fact-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.fact-col{--k:var(--accent);border:1px solid var(--line);border-top:3px solid var(--k);border-radius:var(--radius);padding:12px;background:var(--col);display:flex;flex-direction:column;gap:8px;min-width:0}
-.fact-col[data-kind="fanon"]{--k:var(--warn)}
+.fact-col{--k:var(--act1);border:1px solid var(--line);border-top:3px solid var(--k);border-radius:var(--radius);padding:12px;background:var(--col);display:flex;flex-direction:column;gap:8px;min-width:0}
+.fact-col[data-kind="fanon"]{--k:var(--act4)}   /* 날조: 주홍 */
 .fact-col h3{margin:0;font-family:var(--font-display);font-size:16px;color:var(--k);display:flex;align-items:center;gap:8px}
 .fact-col > p{margin:0}
 .fact-list{display:flex;flex-direction:column;gap:8px}
