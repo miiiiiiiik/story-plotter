@@ -303,3 +303,22 @@ nav.tabs .count:empty{display:none}
 .origin[data-origin="oc"]{border-color:var(--warn);color:var(--warn)}
 @media (max-width:860px){.fan-layout,.fact-cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:480px){.field textarea,.field input,.fact textarea,.fact input,.fact-new textarea{font-size:16px}.fact-foot input{flex-basis:100%}.fact-foot .btn:first-of-type{margin-left:auto}}
+
+/* ---- 단어장 ---- */
+.gloss-q{flex:1 1 220px;max-width:360px;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:14px;color:var(--ink)}
+.gloss-q:focus{border-color:var(--accent);outline:none}
+.gloss-layout{display:flex;flex-direction:column;gap:16px}
+.gloss-sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.gloss-sec-head h2.sec{margin:0;display:flex;align-items:center;gap:8px}
+.terms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
+.term{display:flex;flex-direction:column;gap:5px;text-align:left;background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:10px 12px;box-shadow:var(--shadow);min-width:0}
+.term:hover{border-color:var(--accent)}
+.term-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.term-head b{font-size:15px}
+.term-cat{font-size:11.5px;padding:0 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.term-desc{font-size:13px;color:var(--muted);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.term-avoid{font-size:12px;color:var(--bad)}
+#gloss-result:not(:empty){margin-bottom:16px}
+#gloss-result .notice{margin:0}
+.gloss-hit{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed var(--line)}
+.gloss-hit s{color:var(--bad)}

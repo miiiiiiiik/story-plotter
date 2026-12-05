@@ -15,6 +15,7 @@ const STATUS = {idea:'아이디어', draft:'초안', done:'완성'};
 const KINDS = {original:'오리지널', fan:'2차 창작'};
 const ORIGINS = {canon:'원작 인물', oc:'오리지널 인물'};
 const FACTS = {canon:'공식', fanon:'날조'};
+const CATS = ['지명','용어','능력·마법','사물','단체','호칭','기타'];
 const REL = {ally:['우호','#2b8a64'], enemy:['적대','#c8463a'], love:['애정','#c9497f'], family:['가족','#b7801a'], complex:['복잡','#7d55c7'], other:['기타','#6b7180']};
 const COLORS = ['#4f5bd5','#d0583c','#2e9a76','#c08a1e','#9b4fc4','#2b86c5','#c2457a','#5f6b7a'];
 
@@ -29,7 +30,7 @@ const ICON_SIDE = '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.8" y="
 
 function blankWork(title, folder){
   return {id: uid('w'), folder: folder || null, updatedAt: Date.now(),
-    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three', kind:'original'}, characters:[], scenes:[], relations:[], facts:[]};
+    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three', kind:'original'}, characters:[], scenes:[], relations:[], facts:[], glossary:[]};
 }
 /* ---------- 데이터 검증 ----------
    GitHub에서 받은 데이터, 백업에서 불러온 데이터는 모두 여기를 거친다.
@@ -41,6 +42,11 @@ const num = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Mat
 function keepText(src, dst, known){   // 모르는 글 필드도 버리지 않되, 글자로만 보관한다
   Object.keys(src || {}).forEach(k => { if (!(k in dst) && !known.includes(k) && /^[a-z]{1,20}$/i.test(k) && typeof src[k] === 'string') dst[k] = str(src[k]); });
   return dst;
+}
+function normGloss(arr){   // 단어장: 작품별·공통 모두 같은 형식
+  const seen = new Set();
+  return (Array.isArray(arr) ? arr : []).filter(t => t && okId(t.id) && !seen.has(t.id) && seen.add(t.id))
+    .map(t => ({id: t.id, term: str(t.term, 100), cat: CATS.includes(t.cat) ? t.cat : '기타', desc: str(t.desc, 5000), avoid: str(t.avoid, 500)}));
 }
 function normalize(d){
   if (!d || typeof d !== 'object') return null;
@@ -81,13 +87,13 @@ function normalize(d){
       story: keepText(st, {title: str(st.title, 300), logline: str(st.logline), genre: str(st.genre, 200), theme: str(st.theme), synopsis: str(st.synopsis, 200000), structure: STRUCTS[st.structure] ? st.structure : 'three',
         kind: KINDS[st.kind] ? st.kind : 'original', fandom: str(st.fandom, 300), medium: str(st.medium, 100), source: str(st.source, 1000), canonWorld: str(st.canonWorld, 100000),
         au: str(st.au, 300), timing: str(st.timing, 1000), divergence: str(st.divergence), pairing: str(st.pairing, 500), tags: str(st.tags, 2000), warnings: str(st.warnings)}, []),
-      characters, scenes, relations, facts};
+      characters, scenes, relations, facts, glossary: normGloss(w.glossary)};
   });
   const iseen = new Set();
   const inbox = (Array.isArray(d.inbox) ? d.inbox : []).filter(i => i && okId(i.id) && !iseen.has(i.id) && iseen.add(i.id))
     .map(i => ({id: i.id, issue: Number.isInteger(i.issue) ? i.issue : null, text: str(i.text), at: num(i.at, 0, 1e14, 0)}));
   const seenIssues = (Array.isArray(d.seenIssues) ? d.seenIssues : []).filter(Number.isInteger).slice(-1000);
-  return {version: 3, updatedAt: num(d.updatedAt, 0, 1e14, 0), folders, stories, inbox, seenIssues};
+  return {version: 3, updatedAt: num(d.updatedAt, 0, 1e14, 0), folders, stories, inbox, seenIssues, glossary: normGloss(d.glossary)};
 }
 function readLS(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } }
 function writeLS(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e) { return false; } }
@@ -96,7 +102,7 @@ const SYNCKEY = 'story-plotter-sync', GHKEY = 'story-plotter-github', BACKUPKEY 
 let LIB, S, notice = '';
 let meta = readLS(SYNCKEY) || {};   // {sha: 마지막으로 맞춘 GitHub 버전, dirty: 아직 올리지 않은 변경}
 (function load(){
-  LIB = normalize(readLS(KEY)) || {version: 3, updatedAt: 0, folders: [], stories: [], inbox: [], seenIssues: []};
+  LIB = normalize(readLS(KEY)) || {version: 3, updatedAt: 0, folders: [], stories: [], inbox: [], seenIssues: [], glossary: []};
   if (!LIB.stories.length) LIB.stories.push(blankWork());
   let cur = null; try { cur = localStorage.getItem(CURKEY); } catch(e) {}
   S = LIB.stories.find(w => w.id === cur) || LIB.stories[0];
@@ -105,10 +111,10 @@ let openSet = new Set(readLS(OPENKEY) || LIB.folders.map(f => f.id));
 function saveUI(){ try { localStorage.setItem(OPENKEY, JSON.stringify([...openSet])); localStorage.setItem(CURKEY, S.id); } catch(e) {} }
 
 let dirty = !!meta.dirty;
-const TABS = ['overview','fan','characters','plot','relations','inbox'];
+const TABS = ['overview','fan','characters','plot','relations','glossary','inbox'];
 const isFan = () => S.story.kind === 'fan';
 const facts = () => S.facts || (S.facts = []);
-const tabList = () => [['overview','개요']].concat(isFan() ? [['fan','2차 창작']] : [], [['characters','등장인물'],['plot','플롯 보드'],['relations','관계도'],['inbox','글감함']]);
+const tabList = () => [['overview','개요']].concat(isFan() ? [['fan','2차 창작']] : [], [['characters','등장인물'],['plot','플롯 보드'],['relations','관계도'],['glossary','단어장'],['inbox','글감함']]);
 function fixTab(){ if (tab === 'fan' && !isFan()) tab = 'overview'; }
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plot';
 let focusChar = '';
@@ -420,6 +426,97 @@ function renderTabs(){
   const n = $('#inbox-n'); if (n) n.textContent = LIB.inbox.length ? String(LIB.inbox.length) : '';
 }
 
+/* ---- 단어장 ----
+   작품 단어장(S.glossary)과 공통 단어장(LIB.glossary). '피할 표기'는 표기 점검(지금은 플로터 안의 글, 나중에 원고)에 쓴다. */
+let glossQ = '', glossCat = '';
+const glossOf = scope => scope === 'lib' ? (LIB.glossary || (LIB.glossary = [])) : (S.glossary || (S.glossary = []));
+const avoidList = t => String(t.avoid || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
+function termHTML(t, scope){
+  const av = avoidList(t);
+  return `<button type="button" class="term" data-open-term="${t.id}" data-scope="${scope}">
+    <span class="term-head"><b>${esc(t.term || '(단어 없음)')}</b><span class="term-cat">${esc(t.cat)}</span></span>
+    ${t.desc ? `<span class="term-desc">${esc(t.desc)}</span>` : ''}
+    ${av.length ? `<span class="term-avoid">피할 표기: ${esc(av.join(', '))}</span>` : ''}
+  </button>`;
+}
+function glossLists(){
+  const q = glossQ.trim().toLowerCase();
+  const match = t => (!glossCat || t.cat === glossCat) && (!q || [t.term, t.desc, t.avoid].some(v => String(v || '').toLowerCase().includes(q)));
+  const sec = (scope, title, desc) => { const all = glossOf(scope), list = all.filter(match).sort((a, b) => a.term.localeCompare(b.term, 'ko'));
+    return `<section class="panel gloss-sec"><div class="gloss-sec-head"><h2 class="sec">${title} <span class="tcount">${all.length}</span></h2><span class="small muted">${desc}</span></div>
+      <div class="terms">${list.map(t => termHTML(t, scope)).join('') || `<p class="small muted">${all.length ? '찾는 단어가 없습니다.' : '아직 단어가 없습니다.'}</p>`}</div></section>`; };
+  return sec('work', `「${esc(S.story.title || '제목 없음')}」 단어장`, '이 작품에서만 쓰는 단어') + sec('lib', '공통 단어장', '모든 작품에서 함께 보이는 단어');
+}
+function viewGlossary(){
+  return `<div class="toolbar">
+      <label class="sr" for="gloss-q">단어 검색</label><input id="gloss-q" class="gloss-q" type="search" placeholder="단어, 뜻, 표기로 검색" value="${esc(glossQ)}" autocomplete="off">
+      <span class="tb-pair"><label for="gloss-cat">분류</label><select id="gloss-cat"><option value="">전체</option>${CATS.map(c => `<option${glossCat === c ? ' selected' : ''}>${c}</option>`).join('')}</select></span>
+      <span class="spacer"></span>
+      <button class="btn" data-act="gloss-check" title="시놉시스, 장면, 인물 설명 등에서 피할 표기를 찾습니다">표기 점검</button>
+      <button class="btn primary" data-act="term-new">+ 새 단어</button>
+    </div>
+    <div id="gloss-result"></div>
+    <div class="gloss-layout" id="gloss-lists">${glossLists()}</div>`;
+}
+function bindGlossary(){
+  const q = $('#gloss-q'), c = $('#gloss-cat'); if (!q) return;
+  q.addEventListener('input', () => { glossQ = q.value; $('#gloss-lists').innerHTML = glossLists(); });
+  c.addEventListener('change', () => { glossCat = c.value; $('#gloss-lists').innerHTML = glossLists(); });
+}
+function newTerm(){
+  const t = {id: uid('g'), term: '', cat: glossCat || '용어', desc: '', avoid: ''};
+  glossOf('work').push(t); change(); editTerm(t.id, 'work', true);
+}
+function editTerm(id, scope, isNew){
+  let t = glossOf(scope).find(x => x.id === id); if (!t) return;
+  const m = openModal(`
+    <div class="modal-head"><input class="title-input" data-f="term" value="${esc(t.term)}" placeholder="단어" aria-label="단어" autofocus><button class="x" data-m="close" aria-label="닫기">×</button></div>
+    <div class="modal-body"><div class="form">
+      <label class="field">분류<select data-f="cat">${CATS.map(c => `<option${t.cat === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="field half">어디에 둘까요<select id="t-scope"><option value="work"${scope === 'work' ? ' selected' : ''}>이 작품 단어장 「${esc(S.story.title || '제목 없음')}」</option><option value="lib"${scope === 'lib' ? ' selected' : ''}>공통 단어장 (모든 작품)</option></select></label>
+      <label class="field full">뜻 · 설명<textarea data-f="desc" rows="4" placeholder="이 단어가 무엇인지, 쓸 때 주의할 점">${esc(t.desc)}</textarea></label>
+      <label class="field full">피할 표기<span class="help">쉼표로 구분합니다. 표기 점검에서 이 표기가 쓰인 곳을 찾아 줍니다. (예: 서리 목, 서리묵)</span><input data-f="avoid" value="${esc(t.avoid)}"></label>
+    </div></div>
+    <div class="modal-foot"><button class="btn danger" data-m="del">단어 삭제</button><span class="spacer"></span><button class="btn primary" data-m="close">완료</button></div>`, 'sm');
+  bindFields(m, t);
+  $('#t-scope', m).addEventListener('change', e => {
+    const to = e.target.value; if (to === scope) return;
+    if (scope === 'lib') LIB.glossary = glossOf('lib').filter(x => x !== t); else S.glossary = glossOf('work').filter(x => x !== t);
+    glossOf(to).push(t); scope = to; change();
+  });
+  const done = () => {   // 아무것도 적지 않은 새 단어는 남기지 않는다
+    if (!t.term.trim() && !t.desc.trim() && !t.avoid.trim()) { if (scope === 'lib') LIB.glossary = glossOf('lib').filter(x => x !== t); else S.glossary = glossOf('work').filter(x => x !== t); change(); }
+    closeModal();
+  };
+  m.querySelectorAll('[data-m="close"]').forEach(b => b.onclick = done);
+  m.querySelector('[data-m="del"]').onclick = () => askConfirm(`"${t.term || '이 단어'}"를 단어장에서 삭제할까요?`, '삭제', () => {
+    if (scope === 'lib') LIB.glossary = glossOf('lib').filter(x => x !== t); else S.glossary = glossOf('work').filter(x => x !== t);
+    change();
+  });
+}
+/* 표기 점검: 이 작품의 글 속에서 '피할 표기'를 찾는다 */
+function workTexts(){
+  const st = S.story, no = sceneNo(), out = [];
+  [['로그라인', st.logline], ['주제', st.theme], ['시놉시스', st.synopsis], ['원작 세계관 메모', st.canonWorld], ['원작과 달라진 점', st.divergence]].forEach(([k, v]) => out.push([k, v]));
+  ordered().forEach(s => out.push([`장면 #${no[s.id]} ${s.title || ''}`.trim(), [s.title, s.summary, s.notes].join('\n')]));
+  S.characters.forEach(c => out.push([`인물 ${c.name || ''}`.trim(), ['summary','look','personality','want','need','fear','arc','notes','canon','interp'].map(k => c[k] || '').join('\n')]));
+  facts().forEach(f => out.push([`${FACTS[f.kind]} 설정`, f.text]));
+  return out.filter(([, v]) => v && String(v).trim());
+}
+function glossCheck(){
+  const box = $('#gloss-result'); if (!box) return;
+  const terms = glossOf('work').concat(glossOf('lib')).filter(t => avoidList(t).length);
+  if (!terms.length) { box.innerHTML = `<div class="notice">피할 표기가 적힌 단어가 없습니다. 단어를 눌러 <b>피할 표기</b>를 적어 두면 여기서 찾아 줍니다.</div>`; return; }
+  const texts = workTexts(), hits = [];
+  terms.forEach(t => avoidList(t).forEach(a => {
+    const where = texts.filter(([, v]) => String(v).includes(a)).map(([k]) => k);
+    if (where.length) hits.push({a, term: t.term, where});
+  }));
+  box.innerHTML = hits.length
+    ? `<div class="panel gloss-hits"><h2 class="sec">표기 점검 · ${hits.length}건</h2>${hits.map(h => `<div class="gloss-hit"><span><s>${esc(h.a)}</s> → <b>${esc(h.term)}</b></span><span class="small muted">${esc(h.where.join(', '))}</span></div>`).join('')}<p class="small muted" style="margin:8px 0 0">원고는 원고 페이지에서 따로 점검합니다.</p></div>`
+    : `<div class="notice">피할 표기가 쓰인 곳이 없습니다. (점검한 곳: 개요, 장면, 인물, 공식·날조 설정)</div>`;
+}
+
 /* ---- 글감함 ---- */
 const fmtDate = t => { const d = new Date(t); return isNaN(d) ? '' : `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
 function viewInbox(){
@@ -467,11 +564,13 @@ function renderMain(){
   else if (tab === 'characters') m.innerHTML = viewCharacters();
   else if (tab === 'relations') m.innerHTML = viewRelations();
   else if (tab === 'inbox') m.innerHTML = viewInbox();
+  else if (tab === 'glossary') m.innerHTML = viewGlossary();
   else m.innerHTML = viewPlot();
   if (tab === 'overview') bindOverview();
   if (tab === 'fan') bindFan();
   if (tab === 'relations') bindRelations();
   if (tab === 'inbox') bindInbox();
+  if (tab === 'glossary') bindGlossary();
 }
 
 /* ---- 플롯 보드 ---- */
@@ -919,6 +1018,11 @@ function outlineText(){
     L.push('', `[${FACTS[k]} 설정]`);
     list.forEach(f => L.push(`- ${f.text.trim()}${f.src.trim() ? ` (${f.src.trim()})` : ''}`));
   });
+  [['단어장', glossOf('work')], ['공통 단어장', glossOf('lib')]].forEach(([k, list]) => {
+    list = list.filter(t => t.term.trim()); if (!list.length) return;
+    L.push('', `[${k}]`);
+    list.forEach(t => { L.push(`- ${t.term} (${t.cat})${t.desc ? ': ' + t.desc : ''}`); if (avoidList(t).length) L.push(`    피할 표기: ${avoidList(t).join(', ')}`); });
+  });
   if (S.relations.length) {
     L.push('', '[관계]');
     S.relations.forEach(r => { const a = charById(r.a), b = charById(r.b); if (a && b) L.push(`- ${a.name} ↔ ${b.name}: ${(REL[r.type]||REL.other)[0]}${r.label ? ' · ' + r.label : ''}`); });
@@ -929,6 +1033,7 @@ function exportWork(w){ const {id, folder, ...rest} = w; return rest; }
 function importData(d){
   if (d && Array.isArray(d.stories)) d = normalize(d);
   else if (d && d.story) { const n = normalize(d); d = n && n.stories[0] ? exportWork(n.stories[0]) : null; }
+  if (d && Array.isArray(d.glossary) && d.glossary.length && Array.isArray(d.stories)) glossOf('lib').push(...d.glossary.map(t => ({...t, id: uid('g')})));   // 공통 단어장
   if (d && Array.isArray(d.inbox) && d.inbox.length) LIB.inbox.push(...d.inbox.map(i => ({...i, id: uid('i'), issue: null})));
   if (d && Array.isArray(d.stories)) {   // 서재 전체 백업
     const holder = {id: uid('f'), name: '불러온 서재', parent: null}, fmap = {};
@@ -936,13 +1041,13 @@ function importData(d){
     LIB.folders.push(holder);
     (d.folders || []).forEach(f => LIB.folders.push({id: fmap[f.id], name: f.name || '폴더', parent: f.parent && fmap[f.parent] ? fmap[f.parent] : holder.id}));
     const added = d.stories.map(w => ({id: uid('w'), folder: w.folder && fmap[w.folder] ? fmap[w.folder] : holder.id, updatedAt: Date.now(),
-      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || [], facts: w.facts || []}));
+      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || [], facts: w.facts || [], glossary: w.glossary || []}));
     LIB.stories.push(...added); openSet.add(holder.id);
     if (added[0]) S = added[0];
     return `${added.length}편을 "불러온 서재" 폴더에 넣었습니다`;
   }
   if (d && d.story && Array.isArray(d.characters) && Array.isArray(d.scenes)) {   // 작품 하나
-    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || [], facts: d.facts || []};
+    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || [], facts: d.facts || [], glossary: d.glossary || []};
     LIB.stories.push(w); S = w;
     return `"${w.story.title || '제목 없음'}"을(를) 새 작품으로 추가했습니다`;
   }
@@ -1239,6 +1344,8 @@ document.addEventListener('click', e => {
     if (a === 'idea-pull') return pullInbox(true);
     if (a.startsWith('idea-')) return ideaAct(a, act.dataset.id);
     if (a.startsWith('fact-')) return factAct(a, act.dataset.id);
+    if (a === 'term-new') return newTerm();
+    if (a === 'gloss-check') return glossCheck();
     if (a === 'fan-copy') { const t = postingText(); return navigator.clipboard.writeText(t).then(() => toast('게시용 정보를 복사했습니다'), () => toast('복사하지 못했습니다')); }
     if (a === 'toggle-side') { sideOpen = !sideOpen; $('.app').classList.toggle('side-hidden', !sideOpen); if (tab === 'plot') { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); } return; }
     if (a === 'new-work') return newWork(null);
@@ -1254,6 +1361,7 @@ document.addEventListener('click', e => {
   const card = t.closest('.card'); if (card) return editScene(card.dataset.id);
   const sp = t.closest('[data-open-scene]'); if (sp) return editScene(sp.dataset.openScene);
   const ch = t.closest('[data-open-char]'); if (ch) return editChar(ch.dataset.openChar);
+  const tm = t.closest('[data-open-term]'); if (tm) return editTerm(tm.dataset.openTerm, tm.dataset.scope === 'lib' ? 'lib' : 'work');
   const dr = t.closest('[data-del-rel]'); if (dr) { S.relations = S.relations.filter(r => r.id !== dr.dataset.delRel); change(); renderMain(); }
 });
 document.addEventListener('change', e => {
