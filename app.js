@@ -37,7 +37,9 @@ const tabList = () => [['overview','개요']].concat(isFan() ? [['fan','2차 창
 function fixTab(){ if (tab === 'fan' && !isFan()) tab = 'overview'; }
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plot';
 let focusChar = '';
-let sideOpen = window.innerWidth > 900;
+let sideOpen = false;   // 서재는 필요할 때 여는 서랍
+let selScene = '';      // 플롯 보드 오른쪽 편집 패널에 열린 장면
+const wide = () => window.innerWidth > 900;
 
 function persistLocal(){
   if (!writeLS(KEY, LIB)) toast('이 기기에 임시 저장하지 못했습니다. 저장 공간을 확인해 주세요.');
@@ -89,13 +91,13 @@ function renderCrumbs(){
 function openWork(id){
   const w = LIB.stories.find(x => x.id === id); if (!w) return;
   S = w; focusChar = ''; revealFolder(w.folder); saveUI();
-  if (window.innerWidth <= 900) sideOpen = false;
+  sideOpen = false; selScene = '';
   renderShell();
 }
 function newWork(fid){
   const w = blankWork('', fid); w.story.title = '';
   LIB.stories.push(w); S = w; revealFolder(fid); change(); saveUI();
-  tab = 'overview'; if (window.innerWidth <= 900) sideOpen = false;
+  tab = 'overview'; sideOpen = false; selScene = '';
   renderShell();
   const t = $('#story-title'); if (t) { t.placeholder = '작품 제목'; t.focus(); }
 }
@@ -283,22 +285,22 @@ function renderShell(){
     <div class="scrim" data-act="toggle-side"></div>
     <div class="workspace" id="ws">
       <header class="top">
-        <button class="side-toggle" data-act="toggle-side" aria-label="서재 열고 닫기" title="서재 열고 닫기">${ICON_SIDE}</button>
-        <div class="titlebox"><span class="crumbs" id="crumbs"></span>
+        <button class="side-toggle" data-act="toggle-side" aria-label="서재 열고 닫기" title="서재">${ICON_FOLDER}</button>
+        <div class="titlebox"><span class="crumbs"><span id="crumbs"></span><span class="dot-sep" aria-hidden="true">·</span><span id="status"></span></span>
           <input class="story-title" id="story-title" aria-label="작품 제목" placeholder="작품 제목" value="${esc(S.story.title)}"></div>
         <nav class="tabs" aria-label="화면">
           ${tabList().map(([k,l]) => `<button data-tab="${k}"${tab===k?' aria-current="page"':''}>${l}${k==='inbox'?'<span class="count" id="inbox-n"></span>':''}</button>`).join('')}
         </nav>
         <div class="top-right">
-          <span id="status"></span>
           <span id="save-slot"></span>
-          <a class="btn" data-nav href="write.html#w=${S.id}" title="이 작품의 원고 쓰기">원고</a>
-          <button class="btn" data-act="export">내보내기 · 불러오기</button>
-          <button class="btn" data-act="github" title="GitHub 연결 설정">GitHub</button>
+          <a class="btn pill" data-nav href="write.html#w=${S.id}" title="이 작품의 원고 쓰기">원고</a>
+          <button class="btn pill icon" data-act="more" aria-label="더 보기" title="내보내기 · 불러오기, GitHub 연결">⋯</button>
         </div>
       </header>
-      <div id="notice-slot"></div>
-      <main id="main"></main>
+      <div class="scroll" id="scroll">
+        <div id="notice-slot"></div>
+        <main id="main"></main>
+      </div>
     </div>
   </div>`;
   $('#story-title').addEventListener('input', e => {
@@ -306,7 +308,7 @@ function renderShell(){
     const row = document.querySelector(`.trow.work[data-work="${S.id}"] .tname`); if (row) row.textContent = S.story.title || '제목 없음';
   });
   root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
-    tab = b.dataset.tab;
+    tab = b.dataset.tab; selScene = '';
     try { history.replaceState(null, '', '#' + tab); } catch(e) { location.hash = tab; }
     root.querySelectorAll('[data-tab]').forEach(x => { if (x === b) x.setAttribute('aria-current','page'); else x.removeAttribute('aria-current'); });
     renderMain();
@@ -491,81 +493,86 @@ function renderMain(){
   if (tab === 'relations') bindRelations();
   if (tab === 'inbox') bindInbox();
   if (tab === 'glossary') bindGlossary();
+  if (tab === 'plot') bindScenePanel();
 }
 
-/* ---- 플롯 보드 ---- */
+/* ---- 플롯 보드 ----
+   막마다 열(로마 숫자 제목), 장면은 카드. 넓은 화면에서는 카드를 누르면 오른쪽 편집 패널에서 바로 고친다. */
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X'];
+function actLabel(i){ const [name, hint] = acts()[i]; const p = name.split(' · '); return {roman: ROMAN[i] || String(i + 1), title: p.length > 1 ? p.slice(1).join(' · ') : name, sub: p.length > 1 ? p[0] : '', hint}; }
 function viewPlot(){
   const no = sceneNo(), A = acts();
   const opts = Object.entries(STRUCTS).map(([k,v]) => `<option value="${k}"${S.story.structure===k?' selected':''}>${esc(v.name)}</option>`).join('');
   const copts = `<option value="">전체</option>` + S.characters.map(c => `<option value="${c.id}"${focusChar===c.id?' selected':''}>${esc(c.name)}</option>`).join('');
-  const cols = A.map(([name, hint], i) => {
-    const list = S.scenes.filter(s => actOf(s) === i);
+  const sel = wide() && selScene ? S.scenes.find(x => x.id === selScene) : null;
+  if (!sel) selScene = '';
+  const cols = A.map((_, i) => {
+    const list = S.scenes.filter(s => actOf(s) === i), L = actLabel(i);
     return `<section class="col" data-col="${i}" style="--h:${hue(i)}">
-      <div class="col-head"><div class="name">${esc(name)}<span>${list.length}개 장면</span></div><div class="hint">${esc(hint)}</div></div>
+      <div class="col-head" title="${esc(L.hint)}"><span class="roman">${L.roman}</span><span class="name">${esc(L.title)}</span><span class="spacer"></span><span class="cnt">${L.sub ? esc(L.sub) + ' · ' : ''}${list.length}장</span></div>
       ${list.map(s => cardHTML(s, no[s.id])).join('')}
-      <button class="add-in-col" data-act="add-scene" data-actidx="${i}">+ 장면 추가</button>
+      <button class="add-in-col" data-act="add-scene" data-actidx="${i}">+ 카드 추가</button>
     </section>`;
   }).join('');
-  return `
-  <div class="toolbar">
-    <span class="tb-pair"><label for="sel-struct">구조</label><select id="sel-struct" data-act-change="struct">${opts}</select></span>
-    <span class="tb-pair"><label for="sel-focus">인물 강조</label><select id="sel-focus" data-act-change="focus">${copts}</select></span>
-    <span class="spacer"></span>
-    <div class="legend"><span style="--c:var(--surface)">아이디어</span><span style="--c:var(--warn)">초안</span><span style="--c:var(--good)">완성</span></div>
-    <button class="btn primary" data-act="add-scene" data-actidx="0">+ 새 장면</button>
+  return `<div class="plot-layout${sel ? ' with-panel' : ''}">
+  <div class="plot-main">
+    <div class="toolbar">
+      <span class="tb-pair"><label for="sel-struct">구조</label><select id="sel-struct" data-act-change="struct">${opts}</select></span>
+      <span class="tb-pair"><label for="sel-focus">인물 강조</label><select id="sel-focus" data-act-change="focus">${copts}</select></span>
+      <span class="spacer"></span>
+      <button class="btn primary pill" data-act="add-scene" data-actidx="0">+ 새 카드</button>
+    </div>
+    <div class="chart-strip" id="chart">${tensionSVG()}</div>
+    <div class="board" id="board" style="--n:${A.length}">${cols}</div>
   </div>
-  <div class="panel chart-wrap" id="chart">${tensionSVG()}</div>
-  <div class="board" id="board">${cols}</div>`;
+  ${sel ? `<aside class="scene-panel" id="scene-panel" aria-label="장면 편집">${sceneEditor(sel, 'panel')}</aside>` : ''}
+  </div>`;
 }
 function cardHTML(s, n){
   const dim = focusChar && !(s.chars || []).includes(focusChar) && s.pov !== focusChar;
   const t = s.tension || 0;
-  const people = (s.chars || []).map(id => chipHTML(id, id === s.pov)).join('');
-  return `<article class="card${dim?' dim':''}" draggable="true" tabindex="0" data-id="${s.id}" data-status="${esc(s.status||'idea')}" aria-label="장면 ${n}: ${esc(s.title)}">
-    <div class="row1"><span class="no">#${n}</span><span class="t">${esc(s.title || '제목 없는 장면')}</span></div>
+  const who = (s.chars || []).map(id => { const c = charById(id); return c ? (id === s.pov ? `<b title="시점 인물">${esc(c.name)}</b>` : esc(c.name)) : ''; }).filter(Boolean).join(' · ');
+  return `<article class="card${dim?' dim':''}${s.id === selScene ? ' selected' : ''}" draggable="true" tabindex="0" data-id="${s.id}" data-status="${esc(s.status||'idea')}" aria-label="장면 ${n}: ${esc(s.title)}">
+    <div class="row1"><span class="t">${esc(s.title || '제목 없는 장면')}</span><span class="no">${n}</span></div>
     ${s.summary ? `<div class="sum">${esc(s.summary)}</div>` : ''}
-    ${people ? `<div class="dots">${people}</div>` : ''}
-    <div class="meta"><span class="pips" title="긴장도 ${t}/5">${[1,2,3,4,5].map(k => `<b class="${k<=t?'on':''}"></b>`).join('')}</span><span class="small muted">${STATUS[s.status]||'아이디어'}</span></div>
+    <div class="meta"><span class="who">${who}</span><span class="right"><span class="pips" title="긴장도 ${t}/5">${[1,2,3,4,5].map(k => `<b class="${k<=t?'on':''}"></b>`).join('')}</span><span class="st">${STATUS[s.status]||'아이디어'}</span></span></div>
   </article>`;
 }
 function tensionSVG(){
   const ord = ordered();
-  if (!ord.length) return `<div class="muted small">장면을 추가하면 긴장도 곡선이 그려집니다.</div>`;
-  const avail = Math.max(560, (main()?.clientWidth || 900) - 82);
-  const W = Math.max(avail, ord.length * 56), H = 178, pl = 36, pr = 28, pt = 34, pb = 26;
+  if (!ord.length) return `<span class="chart-label">긴장도</span><span class="muted small">장면을 추가하면 긴장도 곡선이 그려집니다.</span>`;
+  const host = main(), panelW = wide() && selScene ? 370 : 0;
+  const avail = Math.max(320, (host?.clientWidth || 900) - panelW - 120);
+  const W = Math.max(avail, ord.length * 40), H = 120, pl = 26, pr = 14, pt = 22, pb = 20;
   const x = i => ord.length === 1 ? (pl + W - pr) / 2 : pl + i * (W - pl - pr) / (ord.length - 1);
   const y = t => pt + (5 - (t || 1)) * (H - pt - pb) / 4;
   let g = '';
-  for (let t = 1; t <= 5; t++) g += `<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" style="stroke:var(--line)" stroke-width="1"/><text x="${pl-10}" y="${y(t)+4}" text-anchor="end">${t}</text>`;
-  // 막 경계
+  for (let t = 1; t <= 5; t += 2) g += `<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" style="stroke:var(--line)" stroke-width="1"/><text x="${pl-8}" y="${y(t)+4}" text-anchor="end">${t}</text>`;
   let labels = '', bands = '';
   const starts = [];
   ord.forEach((s, i) => { if (!i || actOf(s) !== actOf(ord[i-1])) starts.push(i); });
   starts.forEach((i, k) => {
     const a = actOf(ord[i]), j = (starts[k+1] ?? ord.length) - 1;
     const x0 = i === 0 ? pl : (x(i-1) + x(i)) / 2, x1 = j === ord.length - 1 ? W - pr : (x(j) + x(j+1)) / 2;
-    bands += `<rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="${H-pb-pt+18}" style="fill:${hue(a)}" fill-opacity=".09"/><rect x="${x0}" y="${pt-18}" width="${Math.max(0, x1 - x0)}" height="3" style="fill:${hue(a)}"/>`;
-    labels += `<text x="${x0 + 6}" y="${pt-4}" style="fill:${hue(a)};font-weight:700">${esc(acts()[a][0])}</text>`;
+    bands += `<rect x="${x0}" y="${pt-16}" width="${Math.max(0, x1 - x0)}" height="${H-pb-pt+16}" style="fill:${hue(a)}" fill-opacity=".08"/>`;
+    labels += `<text x="${x0 + 5}" y="${pt-5}" style="fill:${hue(a)};font-weight:700">${actLabel(a).roman}</text>`;
   });
   const pts = ord.map((s, i) => [x(i), y(s.tension)]);
   const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const area = line + ` L${pts[pts.length-1][0].toFixed(1)} ${H-pb} L${pts[0][0].toFixed(1)} ${H-pb} Z`;
   const dots = ord.map((s, i) => {
     const hl = focusChar && ((s.chars||[]).includes(focusChar) || s.pov === focusChar);
     const c = hl ? charById(focusChar).color : hue(actOf(s));
-    const dim = focusChar && !hl;
+    const dim = focusChar && !hl, on = s.id === selScene;
     return `<g class="pt" data-open-scene="${s.id}" opacity="${dim ? .35 : 1}"><title>#${i+1} ${esc(s.title)} · 긴장도 ${s.tension||1}</title>
       <circle cx="${x(i)}" cy="${y(s.tension)}" r="12" fill="transparent"/>
-      <circle cx="${x(i)}" cy="${y(s.tension)}" r="${hl?6.5:5}" style="fill:${hl ? esc(c) : 'var(--surface)'};stroke:${esc(c)}" stroke-width="2.5"/>
-      <text x="${x(i)}" y="${H-8}" text-anchor="middle">${i+1}</text></g>`;
+      <circle cx="${x(i)}" cy="${y(s.tension)}" r="${hl || on ? 6 : 4.5}" style="fill:${hl || on ? esc(c) : 'var(--bg)'};stroke:${esc(c)}" stroke-width="2.2"/>
+      <text x="${x(i)}" y="${H-5}" text-anchor="middle">${i+1}</text></g>`;
   }).join('');
-  return `<div class="chart-head"><h2 class="sec" style="margin:0;padding:0;border:0">긴장도 곡선</h2><span class="small muted">점을 누르면 장면이 열립니다</span></div>
-  <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="장면별 긴장도 곡선">
+  return `<span class="chart-label">긴장도</span><div class="chart-scroll"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="장면별 긴장도 곡선">
     ${bands}${g}${labels}
-    <path d="${area}" style="fill:var(--muted)" fill-opacity=".08"/>
-    <path d="${line}" fill="none" style="stroke:var(--muted)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${line}" fill="none" style="stroke:var(--ink)" stroke-width="1.8" stroke-linejoin="round"/>
     ${dots}
-  </svg>`;
+  </svg></div>`;
 }
 
 /* ---- 등장인물 ---- */
@@ -796,40 +803,80 @@ function bindFields(m, obj, after){
   }));
 }
 
-function editScene(id){
-  const s = S.scenes.find(x => x.id === id); if (!s) return;
-  const no = sceneNo()[s.id];
-  const m = openModal(`
-    <div class="modal-head"><span class="badge" id="m-no">#${no}</span><input class="title-input" data-f="title" value="${esc(s.title)}" placeholder="장면 제목" aria-label="장면 제목" autofocus><button class="x" data-m="close" aria-label="닫기">×</button></div>
-    <div class="modal-body"><div class="form">
-      <label class="field">막<select data-f="act" data-num="1" id="m-act">${acts().map((a, i) => `<option value="${i}"${actOf(s)===i?' selected':''}>${esc(a[0])}</option>`).join('')}</select></label>
-      <label class="field">시점 인물<select data-f="pov"><option value="">없음</option>${S.characters.map(c => `<option value="${c.id}"${s.pov===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="field">상태<select data-f="status">${Object.entries(STATUS).map(([k,l]) => `<option value="${k}"${(s.status||'idea')===k?' selected':''}>${l}</option>`).join('')}</select></label>
-      <label class="field full">무슨 일이 일어나나요<textarea data-f="summary" rows="5" placeholder="이 장면에서 일어나는 일, 바뀌는 것">${esc(s.summary)}</textarea></label>
-      <div class="field full">등장인물<div class="toggles">${S.characters.length ? S.characters.map(c => `<button type="button" class="toggle" style="--c:${esc(c.color)}" data-char="${c.id}" aria-pressed="${(s.chars||[]).includes(c.id)}"><i></i>${esc(c.name)}</button>`).join('') : '<span class="help">등장인물 탭에서 인물을 먼저 추가하세요.</span>'}</div></div>
-      <div class="field full">긴장도<div class="tension-pick">${[1,2,3,4,5].map(k => `<button type="button" data-ten="${k}" aria-pressed="${(s.tension||1)===k}">${k}</button>`).join('')}</div><span class="help">1 잔잔함 · 3 갈등 · 5 절정</span></div>
-      <label class="field full">메모<textarea data-f="notes" rows="2" placeholder="복선, 대사 아이디어, 자료">${esc(s.notes)}</textarea></label>
-    </div></div>
-    <div class="modal-foot">
-      <button class="btn danger" data-m="del">장면 삭제</button><span class="spacer"></span>
-      <button class="btn" data-m="up">← 앞으로</button><button class="btn" data-m="down">뒤로 →</button>
-      <a class="btn" data-nav href="write.html#w=${S.id}&amp;scene=${s.id}">이 장면 원고 쓰기</a>
-      <button class="btn primary" data-m="close">완료</button>
-    </div>`);
-  bindFields(m, s, k => { if (k === 'act') { moveScene(s.id, s.act, null, true); refreshNo(); } });
-  function refreshNo(){ $('#m-no', m).textContent = '#' + sceneNo()[s.id]; $('#m-act', m).value = actOf(s); }
+function sceneEditor(s, mode){
+  const no = sceneNo()[s.id], L = actLabel(actOf(s));
+  return `<div class="se-head"><span class="se-where" id="se-where" style="color:${hue(actOf(s))}"><span class="roman">${L.roman}</span> · ${esc(L.title)} · 장면 <span id="se-no">${no}</span></span>
+      <span class="spacer"></span><span class="small" id="se-saved"></span><button class="x" data-se="close" aria-label="닫기">×</button></div>
+    <div class="se-body">
+      <label class="field">제목<input class="se-title" data-f="title" value="${esc(s.title)}" placeholder="장면 제목"${mode === 'sheet' ? '' : ' autofocus'}></label>
+      <label class="field">무슨 일이 일어나나요<textarea data-f="summary" rows="4" placeholder="이 장면에서 일어나는 일, 바뀌는 것">${esc(s.summary)}</textarea></label>
+      <div class="field">등장인물<div class="toggles">${S.characters.length ? S.characters.map(c => `<button type="button" class="toggle" style="--c:${esc(c.color)}" data-char="${c.id}" aria-pressed="${(s.chars||[]).includes(c.id)}"><i></i>${esc(c.name)}</button>`).join('') : '<span class="help">등장인물 탭에서 인물을 먼저 추가하세요.</span>'}</div></div>
+      <div class="field">긴장도<div class="seg">${[1,2,3,4,5].map(k => `<button type="button" data-ten="${k}" aria-pressed="${(s.tension||1)===k}">${k}</button>`).join('')}</div><span class="help">1 잔잔함 · 3 갈등 · 5 절정</span></div>
+      <div class="field">상태<div class="seg soft">${Object.entries(STATUS).map(([k,l]) => `<button type="button" data-st="${k}" aria-pressed="${(s.status||'idea')===k}">${l}</button>`).join('')}</div></div>
+      <div class="se-row">
+        <label class="field">막<select data-f="act" data-num="1" id="se-act">${acts().map((a, i) => `<option value="${i}"${actOf(s)===i?' selected':''}>${esc(a[0])}</option>`).join('')}</select></label>
+        <label class="field">시점 인물<select data-f="pov"><option value="">없음</option>${S.characters.map(c => `<option value="${c.id}"${s.pov===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+      </div>
+      <label class="field">메모<textarea data-f="notes" rows="2" placeholder="복선, 대사 아이디어, 자료">${esc(s.notes)}</textarea></label>
+    </div>
+    <div class="se-foot">
+      <button class="btn ghost" data-se="up" title="앞으로">←</button><button class="btn ghost" data-se="down" title="뒤로">→</button>
+      <span class="spacer"></span>
+      <button class="btn ghost danger" data-se="del">삭제</button>
+      <a class="btn pill" data-nav href="write.html#w=${S.id}&amp;scene=${s.id}">원고 쓰기</a>
+      ${mode === 'sheet' ? '<button class="btn primary pill" data-se="close">완료</button>' : ''}
+    </div>`;
+}
+/* 편집기의 입력을 장면에 반영하고, 보드의 카드와 긴장도 곡선을 그 자리에서 고친다(편집기는 다시 그리지 않아 입력이 끊기지 않는다) */
+function bindSceneEditor(m, s, onClose){
+  let savedTimer = null;
+  const saved = () => { const el = $('#se-saved', m); if (!el) return; el.textContent = '저장됨'; clearTimeout(savedTimer); savedTimer = setTimeout(() => { el.textContent = ''; }, 1500); };
+  const refresh = (chart) => {
+    const old = document.querySelector(`.card[data-id="${s.id}"]`);
+    if (old) { const w = document.createElement('div'); w.innerHTML = cardHTML(s, sceneNo()[s.id]); old.replaceWith(w.firstElementChild); }
+    if (chart) { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); }
+    saved();
+  };
+  const where = () => { const L = actLabel(actOf(s)), w = $('#se-where', m); if (!w) return; w.style.color = hue(actOf(s)); w.innerHTML = `<span class="roman">${L.roman}</span> · ${esc(L.title)} · 장면 <span id="se-no">${sceneNo()[s.id]}</span>`; $('#se-act', m).value = actOf(s); };
+  const relayout = () => { if (onClose.panel) { const pan = $('#scene-panel'); const keep = pan && pan.scrollTop; renderMain(); const p2 = $('#scene-panel'); if (p2) p2.scrollTop = keep; } else renderMain(); };
+  m.querySelectorAll('[data-f]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+    const k = el.dataset.f; s[k] = el.dataset.num ? parseInt(el.value, 10) : el.value; change();
+    if (k === 'act') { moveScene(s.id, s.act, null, true); if (onClose.panel) relayout(); else { where(); } return; }
+    refresh(k === 'title');
+  }));
   m.querySelectorAll('[data-char]').forEach(b => b.onclick = () => {
     s.chars = s.chars || []; const id = b.dataset.char, i = s.chars.indexOf(id);
     if (i >= 0) s.chars.splice(i, 1); else s.chars.push(id);
-    b.setAttribute('aria-pressed', i < 0); change();
+    b.setAttribute('aria-pressed', i < 0); change(); refresh(false);
   });
   m.querySelectorAll('[data-ten]').forEach(b => b.onclick = () => {
-    s.tension = +b.dataset.ten; m.querySelectorAll('[data-ten]').forEach(x => x.setAttribute('aria-pressed', x === b)); change();
+    s.tension = +b.dataset.ten; m.querySelectorAll('[data-ten]').forEach(x => x.setAttribute('aria-pressed', x === b)); change(); refresh(true);
   });
-  m.querySelectorAll('[data-m="close"]').forEach(b => b.onclick = () => closeModal());
-  m.querySelector('[data-m="del"]').onclick = () => askConfirm(`"${s.title || '제목 없는 장면'}" 장면을 삭제할까요?`, '삭제', () => { S.scenes = S.scenes.filter(x => x !== s); change(); });
-  m.querySelector('[data-m="up"]').onclick = () => { step(s, -1); refreshNo(); };
-  m.querySelector('[data-m="down"]').onclick = () => { step(s, 1); refreshNo(); };
+  m.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
+    s.status = b.dataset.st; m.querySelectorAll('[data-st]').forEach(x => x.setAttribute('aria-pressed', x === b)); change(); refresh(false);
+  });
+  m.querySelectorAll('[data-se="close"]').forEach(b => b.onclick = onClose);
+  m.querySelector('[data-se="del"]').onclick = () => askConfirm(`"${s.title || '제목 없는 장면'}" 장면을 삭제할까요?`, '삭제', () => { S.scenes = S.scenes.filter(x => x !== s); if (selScene === s.id) selScene = ''; change(); });
+  m.querySelector('[data-se="up"]').onclick = () => { step(s, -1); onClose.panel ? relayout() : (where(), renderMain()); };
+  m.querySelector('[data-se="down"]').onclick = () => { step(s, 1); onClose.panel ? relayout() : (where(), renderMain()); };
+}
+function editScene(id){
+  const s = S.scenes.find(x => x.id === id); if (!s) return;
+  if (wide() && tab === 'plot') {   // 넓은 화면의 플롯 보드: 오른쪽 패널
+    selScene = id; renderMain();
+    const p = $('#scene-panel'); if (p) { const t = p.querySelector('.se-title'); if (t && !s.title) t.focus(); }
+    return;
+  }
+  const m = openModal(`<div class="sheet-handle" aria-hidden="true"></div>${sceneEditor(s, 'sheet')}`, 'sheet');   // 그 밖: 아래에서 올라오는 시트
+  const close = () => closeModal();
+  bindSceneEditor(m, s, close);
+}
+function bindScenePanel(){
+  const p = $('#scene-panel'); if (!p) return;
+  const s = S.scenes.find(x => x.id === selScene); if (!s) return;
+  const close = () => { selScene = ''; renderMain(); };
+  close.panel = true;
+  bindSceneEditor(p, s, close);
 }
 function step(s, d){
   const ord = ordered(), i = ord.indexOf(s), n = ord[i + d]; if (!n) return;
@@ -1235,6 +1282,7 @@ document.addEventListener('click', e => {
     if (a === 'add-scene') return addScene(+act.dataset.actidx || 0);
     if (a === 'add-char') return addChar();
     if (a === 'export') return openExport();
+    if (a === 'more') return openMenu(act, [['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()]]);
     if (a === 'save') return flushSave();
     if (a === 'github') return openGithub();
     if (a === 'retry') return startSync();
