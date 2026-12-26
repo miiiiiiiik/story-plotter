@@ -15,7 +15,7 @@ const ICON_SIDE = '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.8" y="
 
 function blankWork(title, folder){
   return {id: uid('w'), folder: folder || null, updatedAt: Date.now(),
-    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three', kind:'original'}, characters:[], scenes:[], relations:[], facts:[], glossary:[]};
+    story:{title: title || '새 작품', logline:'', genre:'', theme:'', synopsis:'', structure:'three', kind:'original'}, characters:[], scenes:[], relations:[], groups:[], facts:[], glossary:[]};
 }
 
 let LIB, S, notice = '';
@@ -91,7 +91,7 @@ function renderCrumbs(){
 function openWork(id){
   const w = LIB.stories.find(x => x.id === id); if (!w) return;
   S = w; focusChar = ''; revealFolder(w.folder); saveUI();
-  sideOpen = false; selScene = '';
+  sideOpen = false; selScene = ''; relFocus = '';
   renderShell();
 }
 function newWork(fid){
@@ -593,63 +593,201 @@ function viewCharacters(){
   <div class="char-grid">${cards}<button class="add-card" data-act="add-char">+ 인물 추가</button></div>`;
 }
 
-/* ---- 관계도 ---- */
+/* ---- 관계도 ----
+   관계 하나 = '누가(from) → 누구를(to) 어떻게 생각하는지'. 양쪽 모두 여러 인물이나 조직을 고를 수 있고, both면 서로.
+   조직(S.groups)은 인물 묶음으로, 관계도에서 한 덩어리 마디로 그린다. */
+let relFocus = '';
+const groups = () => S.groups || (S.groups = []);
+const groupById = id => groups().find(g => g.id === id);
+const whoName = id => { const c = charById(id); if (c) return c.name || '이름 없음'; const g = groupById(id); return g ? (g.name || '조직') : ''; };
+const whoList = ids => ids.map(whoName).filter(Boolean).join(', ');
+function relRowHTML(r){
+  const [tl, tc] = REL[r.type] || REL.other;
+  return `<button type="button" class="rel-row" data-edit-rel="${r.id}"><span class="rel-line"><span class="rel-type" style="--c:${tc}">${tl}</span><b>${esc(whoList(r.from))}</b><span class="rel-arrow">${r.both ? '↔' : '→'}</span><b>${esc(whoList(r.to))}</b></span>${r.label ? `<span class="rel-desc">${esc(r.label)}</span>` : ''}</button>`;
+}
 function viewRelations(){
-  const cs = S.characters;
-  const copt = sel => cs.map(c => `<option value="${c.id}"${sel===c.id?' selected':''}>${esc(c.name)}</option>`).join('');
-  const rows = S.relations.map(r => {
-    const a = charById(r.a), b = charById(r.b); if (!a || !b) return '';
-    const [tl, tc] = REL[r.type] || REL.other;
-    return `<div class="rel-row"><span class="rel-type" style="--c:${tc}">${tl}</span><b>${esc(a.name)}</b><span class="muted">↔</span><b>${esc(b.name)}</b><span class="muted small">${esc(r.label)}</span><span class="spacer"></span><button class="btn ghost" data-del-rel="${r.id}" aria-label="관계 삭제">삭제</button></div>`;
-  }).join('');
+  const cs = S.characters, gs = groups();
+  const fopts = `<option value="">전체</option>` + cs.map(c => `<option value="${c.id}"${relFocus===c.id?' selected':''}>${esc(c.name)}</option>`).join('') + gs.map(g => `<option value="${g.id}"${relFocus===g.id?' selected':''}>${esc(g.name)} (조직)</option>`).join('');
   return `<div class="rel-layout">
-    <div class="panel rel-map">${relSVG()}</div>
-    <div class="panel">
-      <h2 class="sec">관계 추가</h2>
-      ${cs.length < 2 ? `<p class="muted small">인물이 두 명 이상 있어야 관계를 만들 수 있습니다.</p>` : `
-      <form class="rel-form" id="rel-form">
-        <select id="rel-a" aria-label="인물 1">${copt(cs[0]?.id)}</select>
-        <select id="rel-b" aria-label="인물 2">${copt(cs[1]?.id)}</select>
-        <select id="rel-type" aria-label="관계 종류">${Object.entries(REL).map(([k,[l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
-        <input id="rel-label" placeholder="설명 (예: 숨겨진 남매)" aria-label="관계 설명">
-        <button class="btn primary full" type="submit">관계 추가</button>
-      </form>`}
-      <div class="rel-list">${rows || '<p class="muted small">아직 관계가 없습니다.</p>'}</div>
+    <div class="rel-left">
+      <div class="toolbar"><span class="tb-pair"><label for="rel-focus">인물 강조</label><select id="rel-focus">${fopts}</select></span><span class="spacer"></span>
+        <div class="legend">${Object.values(REL).map(([l,c]) => `<span style="--c:${c}">${l}</span>`).join('')}</div></div>
+      <div class="panel rel-map" id="rel-map"></div>
+    </div>
+    <div class="rel-side">
+      <div class="panel">
+        <h2 class="sec">관계 추가</h2>
+        ${cs.length < 2 && !gs.length ? '<p class="muted small">인물이 두 명 이상 있어야 관계를 만들 수 있습니다.</p>' : `<form id="rel-form">${relFormHTML(null)}<button class="btn primary full" type="submit">관계 추가</button></form>`}
+      </div>
+      <div class="panel">
+        <h2 class="sec">관계 ${S.relations.length}개</h2>
+        <div class="rel-list">${S.relations.map(relRowHTML).join('') || '<p class="muted small">아직 관계가 없습니다.</p>'}</div>
+      </div>
+      <div class="panel">
+        <div class="rel-gh"><h2 class="sec">조직</h2><button class="btn pill" data-act="group-new">+ 조직</button></div>
+        <p class="small muted" style="margin:0 0 10px">인물을 묶어 두면 관계에서 조직 이름으로 한꺼번에 가리킬 수 있습니다.</p>
+        <div class="group-list">${gs.map(g => `<button type="button" class="group-row" data-edit-group="${g.id}" style="--c:${esc(g.color)}"><span class="g-name"><i></i>${esc(g.name || '이름 없는 조직')}</span><span class="small muted">${esc(whoList(g.members)) || '소속 인물 없음'}</span></button>`).join('') || '<p class="muted small">아직 조직이 없습니다.</p>'}</div>
+      </div>
     </div>
   </div>`;
 }
-function relSVG(){
-  const cs = S.characters, n = cs.length;
-  if (!n) return `<p class="muted">인물을 추가하면 관계도가 그려집니다.</p>`;
-  const W = 620, H = 480, cx = W/2, cy = H/2 - 6, R = n === 1 ? 0 : Math.min(W, H)/2 - 70;
-  const pos = {};
-  cs.forEach((c, i) => { const a = -Math.PI/2 + i * 2 * Math.PI / n; pos[c.id] = [cx + R*Math.cos(a), cy + R*Math.sin(a)]; });
-  let edges = '', labels = '';
-  S.relations.forEach(r => {
-    const p = pos[r.a], q = pos[r.b]; if (!p || !q) return;
-    const [tl, tc] = REL[r.type] || REL.other;
-    edges += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${tc}" stroke-width="2.5" stroke-opacity=".75"${r.type==='complex'?' stroke-dasharray="6 5"':''}/>`;
-    const mx = (p[0]+q[0])/2, my = (p[1]+q[1])/2, txt = r.label || tl, w = Math.min(160, txt.length * 12 + 16);
-    labels += `<g><rect x="${mx-w/2}" y="${my-11}" width="${w}" height="22" rx="11" style="fill:var(--surface)" stroke="${tc}" stroke-width="1.2"/><text x="${mx}" y="${my+4}" text-anchor="middle" font-size="12" style="fill:var(--ink)">${esc(txt.length > 12 ? txt.slice(0,11)+'…' : txt)}</text></g>`;
-  });
-  const nodes = cs.map(c => { const [x, y] = pos[c.id];
-    return `<g data-open-char="${c.id}" style="cursor:pointer"><title>${esc(c.name)} · ${esc(c.role)}</title>
-      <circle cx="${x}" cy="${y}" r="27" fill="${esc(c.color)}" style="stroke:var(--surface)" stroke-width="3"/>
-      <text x="${x}" y="${y+6}" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">${esc((c.name||'?').slice(0,1))}</text>
-      <text x="${x}" y="${y+46}" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">${esc(c.name)}</text>
-      <text x="${x}" y="${y+62}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${esc(c.role)}</text></g>`; }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="인물 관계도">${edges}${labels}${nodes}</svg>
-  <div class="legend" style="justify-content:center">${Object.values(REL).map(([l,c]) => `<span style="--c:${c}">${l}</span>`).join('')}</div>`;
+/* 관계 입력 양식(추가 칸과 수정 창에서 함께 씀) */
+function relFormHTML(r){
+  r = r || {from: [], to: [], both: false, type: 'other', label: ''};
+  const pick = (side, sel) => `<div class="toggles rel-pick" data-pick="${side}">${S.characters.map(c => `<button type="button" class="toggle" style="--c:${esc(c.color)}" data-who="${c.id}" aria-pressed="${sel.includes(c.id)}"><i></i>${esc(c.name || '이름 없음')}</button>`).join('')}${groups().map(g => `<button type="button" class="toggle group" style="--c:${esc(g.color)}" data-who="${g.id}" aria-pressed="${sel.includes(g.id)}"><i></i>${esc(g.name || '조직')}</button>`).join('')}</div>`;
+  return `<div class="rel-form">
+    <div class="field">누가<span class="help">여럿 고를 수 있습니다. 네모 칸은 조직입니다.</span>${pick('from', r.from)}</div>
+    <div class="field">누구를${pick('to', r.to)}</div>
+    <div class="se-row">
+      <label class="field">종류<select data-rel="type">${Object.entries(REL).map(([k,[l]]) => `<option value="${k}"${r.type===k?' selected':''}>${l}</option>`).join('')}</select></label>
+      <div class="field">방향<div class="seg soft"><button type="button" data-dir="one" aria-pressed="${!r.both}">한쪽 →</button><button type="button" data-dir="both" aria-pressed="${!!r.both}">서로 ↔</button></div></div>
+    </div>
+    <label class="field">어떻게 생각하나요<textarea data-rel="label" rows="3" placeholder="예: 아들처럼 아끼지만 겉으로는 내색하지 않는다">${esc(r.label)}</textarea></label>
+  </div>`;
+}
+function readRelForm(root){
+  const sel = side => [...root.querySelectorAll(`[data-pick="${side}"] [aria-pressed="true"]`)].map(b => b.dataset.who);
+  return {from: sel('from'), to: sel('to'), both: root.querySelector('[data-dir="both"]').getAttribute('aria-pressed') === 'true',
+    type: root.querySelector('[data-rel="type"]').value, label: str(root.querySelector('[data-rel="label"]').value, 500).trim()};
+}
+function bindRelForm(root){
+  root.querySelectorAll('[data-who]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
+  root.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => root.querySelectorAll('[data-dir]').forEach(x => x.setAttribute('aria-pressed', x === b)));
+}
+function relProblem(v){
+  if (!v.from.length || !v.to.length) return '"누가"와 "누구를"을 하나 이상씩 골라 주세요';
+  if (v.from.length === 1 && v.to.length === 1 && v.from[0] === v.to[0]) return '서로 다른 대상을 골라 주세요';
+  return '';
 }
 function bindRelations(){
+  drawRelMap();
+  const fs = $('#rel-focus'); if (fs) fs.addEventListener('change', () => { relFocus = fs.value; drawRelMap(); });
   const f = $('#rel-form'); if (!f) return;
+  bindRelForm(f);
   f.addEventListener('submit', e => {
     e.preventDefault();
-    const a = $('#rel-a').value, b = $('#rel-b').value;
-    if (a === b) { toast('서로 다른 두 인물을 골라 주세요'); return; }
-    S.relations.push({id: uid('r'), a, b, type: $('#rel-type').value, label: $('#rel-label').value.trim()});
-    change(); renderMain();
+    const v = readRelForm(f), bad = relProblem(v); if (bad) { toast(bad); return; }
+    S.relations.push(Object.assign({id: uid('r')}, v)); change(); renderMain(); toast('관계를 추가했습니다');
   });
+}
+function editRel(id){
+  const r = S.relations.find(x => x.id === id); if (!r) return;
+  const m = openModal(`<div class="modal-head"><h3>관계 수정</h3><button class="x" data-m="close" aria-label="닫기">×</button></div>
+    <div class="modal-body">${relFormHTML(r)}</div>
+    <div class="modal-foot"><button class="btn danger" data-m="del">관계 삭제</button><span class="spacer"></span><button class="btn" data-m="close">취소</button><button class="btn primary" data-m="ok">저장</button></div>`, 'sm');
+  bindRelForm(m);
+  m.querySelectorAll('[data-m="close"]').forEach(b => b.onclick = () => closeModal());
+  m.querySelector('[data-m="ok"]').onclick = () => { const v = readRelForm(m), bad = relProblem(v); if (bad) { toast(bad); return; } Object.assign(r, v); change(); closeModal(); };
+  m.querySelector('[data-m="del"]').onclick = () => askConfirm('이 관계를 삭제할까요?', '삭제', () => { S.relations = S.relations.filter(x => x !== r); change(); });
+}
+function editGroup(id){
+  const isNew = !id, g = isNew ? {id: uid('g'), name: '', color: COLORS[(groups().length + 5) % COLORS.length], members: []} : groupById(id); if (!g) return;
+  const m = openModal(`<div class="modal-head"><h3>${isNew ? '새 조직' : '조직 수정'}</h3><button class="x" data-m="close" aria-label="닫기">×</button></div>
+    <div class="modal-body"><div class="rel-form">
+      <label class="field">조직 이름<input id="g-name" value="${esc(g.name)}" placeholder="예: 왕국 기사단" autofocus></label>
+      <div class="field">색<div class="swatches">${COLORS.map(col => `<button type="button" style="--c:${col}" data-col="${col}" aria-label="색 ${col}" aria-pressed="${g.color===col}"></button>`).join('')}</div></div>
+      <div class="field">소속 인물<div class="toggles">${S.characters.map(c => `<button type="button" class="toggle" style="--c:${esc(c.color)}" data-mem="${c.id}" aria-pressed="${g.members.includes(c.id)}"><i></i>${esc(c.name || '이름 없음')}</button>`).join('') || '<span class="help">등장인물을 먼저 추가하세요.</span>'}</div></div>
+    </div></div>
+    <div class="modal-foot">${isNew ? '' : '<button class="btn danger" data-m="del">조직 삭제</button>'}<span class="spacer"></span><button class="btn" data-m="close">취소</button><button class="btn primary" data-m="ok">${isNew ? '만들기' : '저장'}</button></div>`, 'sm');
+  let color = g.color;
+  m.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { color = b.dataset.col; m.querySelectorAll('[data-col]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  m.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
+  m.querySelectorAll('[data-m="close"]').forEach(b => b.onclick = () => closeModal());
+  m.querySelector('[data-m="ok"]').onclick = () => {
+    const name = str($('#g-name', m).value, 100).trim(); if (!name) { toast('조직 이름을 적어 주세요'); $('#g-name', m).focus(); return; }
+    g.name = name; g.color = color; g.members = [...m.querySelectorAll('[data-mem][aria-pressed="true"]')].map(b => b.dataset.mem);
+    if (isNew) groups().push(g); change(); closeModal();
+  };
+  const del = m.querySelector('[data-m="del"]');
+  if (del) del.onclick = () => askConfirm(`"${g.name}" 조직을 삭제할까요? 이 조직을 가리키던 관계에서도 빠집니다.`, '삭제', () => {
+    S.groups = groups().filter(x => x !== g);
+    S.relations = S.relations.map(r => ({...r, from: r.from.filter(x => x !== g.id), to: r.to.filter(x => x !== g.id)})).filter(r => r.from.length && r.to.length);
+    if (relFocus === g.id) relFocus = '';
+    change();
+  });
+}
+/* 관계도 그림: 화면 크기 그대로 그려 글씨가 커지지 않게 한다 */
+const textW = (t, px) => [...String(t)].reduce((a, ch) => a + (/[\u3131-\uD7A3\u4E00-\u9FFF]/.test(ch) ? px : px * .58), 0);
+function wrapLabel(t, px, maxW, lines){
+  const out = []; let cur = '';
+  for (const ch of [...String(t).replace(/\s+/g, ' ')]) {
+    if (textW(cur + ch, px) > maxW) { out.push(cur); cur = ''; if (out.length === lines) break; }
+    cur += ch;
+  }
+  if (out.length < lines && cur) out.push(cur);
+  const cut = out.join('').length < [...String(t).replace(/\s+/g, ' ')].length;
+  if (cut) out[out.length - 1] = out[out.length - 1].replace(/.$/, '') + '…';
+  return out.map(x => x.trim());
+}
+function drawRelMap(){
+  const box = $('#rel-map'); if (!box) return;
+  const cs = S.characters, gs = groups(), nodes = cs.map(c => ({id: c.id, c})).concat(gs.map(g => ({id: g.id, g}))), n = nodes.length;
+  if (!n) { box.innerHTML = '<p class="muted">인물을 추가하면 관계도가 그려집니다.</p>'; return; }
+  const W = Math.max(280, Math.floor(box.clientWidth - 32)), narrow = W < 500;
+  const H = Math.round(Math.min(720, Math.max(340, W * (narrow ? 1.15 : .68))));
+  const rx = Math.max(0, W / 2 - (narrow ? 56 : 84)), ry = Math.max(0, H / 2 - 64), cx = W / 2, cy = H / 2 - 10, pos = {};
+  nodes.forEach((d, i) => {
+    const a = (n === 2 ? Math.PI : -Math.PI / 2) + i * 2 * Math.PI / n;
+    d.x = n === 1 ? cx : cx + rx * Math.cos(a); d.y = n === 1 ? cy : cy + ry * Math.sin(a);
+    // 마디가 차지하는 네모(원·이름·역할 또는 조직 칸): 선은 이 바깥에서 시작하고 설명 칸도 이것을 피한다
+    if (d.c) { d.r = 21; const hw = Math.max(d.r, textW(d.c.name || '', 13) / 2, textW(d.c.role || '', 11) / 2) + 4; d.box = [d.x - hw, d.y - d.r - 2, d.x + hw, d.y + d.r + 36]; }
+    else { d.w = Math.max(64, textW(d.g.name || '조직', 13) + 26); d.box = [d.x - d.w / 2 - 2, d.y - 19, d.x + d.w / 2 + 2, d.y + 38]; }
+    pos[d.id] = d;
+  });
+  const exit = (d, ux, uy, gap) => {   // 마디 중심에서 (ux, uy) 방향으로 나가 네모를 벗어나는 점
+    const [x0, y0, x1, y1] = d.box, tx = ux > 0 ? (x1 - d.x) / ux : ux < 0 ? (x0 - d.x) / ux : Infinity, ty = uy > 0 ? (y1 - d.y) / uy : uy < 0 ? (y0 - d.y) / uy : Infinity;
+    const t = Math.min(tx, ty) + gap; return [d.x + ux * t, d.y + uy * t];
+  };
+  const touches = r => !relFocus || r.from.includes(relFocus) || r.to.includes(relFocus);
+  const showLabels = !narrow || !!relFocus;
+  const defs = Object.entries(REL).map(([k, [, c]]) => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('');
+  const placed = nodes.map(d => d.box), hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const pairUse = {}, OFF = [0, 26, -26, 50, -50, 74, -74];
+  let edges = '', labels = '';
+  S.relations.forEach(r => {
+    const [tl, tc] = REL[r.type] || REL.other, on = touches(r), op = on ? 1 : .15, tip = (f, t) => `${esc(whoName(f))} ${r.both ? '↔' : '→'} ${esc(whoName(t))}: ${esc(r.label || tl)}`;
+    let labelled = false;   // 여러 대상을 고른 관계도 설명은 한 번만
+    r.from.forEach(f => r.to.forEach(t => {
+      const p = pos[f], q = pos[t]; if (!p || !q || f === t) return;
+      // 같은 두 마디 사이 선이 여럿이면 서로 다른 곡선으로 벌린다(한쪽 관계는 늘 조금 휜다)
+      const key = f < t ? f + '|' + t : t + '|' + f, used = pairUse[key] || (pairUse[key] = []);
+      const a = f < t ? p : q, b = f < t ? q : p, cl = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / cl, ny = (b.x - a.x) / cl;
+      const off = OFF.find(o => !used.includes(o) && (r.both || o !== 0)) ?? 90; used.push(off);
+      const mx = (p.x + q.x) / 2 + nx * off * 1.6, my = (p.y + q.y) / 2 + ny * off * 1.6;
+      const d1x = mx - p.x, d1y = my - p.y, l1 = Math.hypot(d1x, d1y) || 1, d2x = q.x - mx, d2y = q.y - my, l2 = Math.hypot(d2x, d2y) || 1;
+      const [sx, sy] = exit(p, d1x / l1, d1y / l1, 3), [ex, ey] = exit(q, -d2x / l2, -d2y / l2, 5);
+      edges += `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="${tc}" stroke-width="2" opacity="${op}"${r.type === 'complex' ? ' stroke-dasharray="6 5"' : ''} marker-end="url(#ar-${r.type})"${r.both ? ` marker-start="url(#ar-${r.type})"` : ''}><title>${tip(f, t)}</title></path>`;
+      if (!on || !showLabels || labelled) return;
+      labelled = true;
+      const len = Math.hypot(ex - sx, ey - sy), lines = wrapLabel(r.label || tl, 12, Math.min(narrow ? 130 : 170, Math.max(84, len * .6)), 2);
+      const w = Math.max(...lines.map(t2 => textW(t2, 12))) + 18, h = lines.length * 16 + 8;
+      const bx = (sx + 2 * mx + ex) / 4, by = (sy + 2 * my + ey) / 4, tx = (ex - sx) / (len || 1), ty = (ey - sy) / (len || 1);
+      let lx = bx, ly = by;
+      for (const k of [0, 1, -1, 2, -2, 3, -3]) {   // 다른 설명·마디와 겹치면 선을 따라 비켜 놓는다
+        const cxk = bx + tx * k * 26, cyk = by + ty * k * 26, rect = [cxk - w / 2, cyk - h / 2, cxk + w / 2, cyk + h / 2];
+        if (!placed.some(o => hit(o, rect))) { lx = cxk; ly = cyk; break; }
+      }
+      placed.push([lx - w / 2, ly - h / 2, lx + w / 2, ly + h / 2]);
+      labels += `<g class="rel-label"><title>${tip(f, t)}</title><rect x="${(lx - w / 2).toFixed(1)}" y="${(ly - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="9" style="fill:var(--surface)" stroke="${tc}" stroke-width="1"/>${lines.map((t2, i) => `<text x="${lx.toFixed(1)}" y="${(ly - h / 2 + 16 + i * 16).toFixed(1)}" text-anchor="middle">${esc(t2)}</text>`).join('')}</g>`;
+    }));
+  });
+  const halo = 'paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round';
+  const nodeSvg = nodes.map(d => {
+    const dim = relFocus && relFocus !== d.id && !S.relations.some(r => touches(r) && (r.from.includes(d.id) || r.to.includes(d.id))) ? .35 : 1;
+    if (d.c) { const c = d.c;
+      return `<g data-open-char="${c.id}" class="rel-node" opacity="${dim}"><title>${esc(c.name)} · ${esc(c.role)}</title>
+        <circle cx="${d.x}" cy="${d.y}" r="${d.r}" fill="${esc(c.color)}" style="stroke:var(--surface)" stroke-width="3"/>
+        <text x="${d.x}" y="${d.y + 5}" text-anchor="middle" class="ini">${esc((c.name || '?').slice(0, 1))}</text>
+        <text x="${d.x}" y="${d.y + d.r + 17}" text-anchor="middle" class="nm" style="${halo}">${esc(c.name)}</text>
+        <text x="${d.x}" y="${d.y + d.r + 31}" text-anchor="middle" class="rl" style="${halo}">${esc(c.role)}</text></g>`; }
+    const g = d.g;
+    return `<g data-edit-group="${g.id}" class="rel-node" opacity="${dim}"><title>${esc(g.name)}: ${esc(whoList(g.members))}</title>
+      <rect x="${d.x - d.w / 2}" y="${d.y - 17}" width="${d.w}" height="34" rx="8" style="fill:var(--surface)" stroke="${esc(g.color)}" stroke-width="2.5"/>
+      <text x="${d.x}" y="${d.y + 5}" text-anchor="middle" class="nm">${esc(g.name || '조직')}</text>
+      <text x="${d.x}" y="${d.y + 33}" text-anchor="middle" class="rl" style="${halo}">조직 · ${g.members.length}명</text></g>`;
+  }).join('');
+  box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="인물 관계도"><defs>${defs}</defs>${edges}${labels}${nodeSvg}</svg>`
+    + (narrow && !relFocus && S.relations.length ? '<p class="small muted rel-hint">인물 강조에서 인물을 고르면 그 인물의 관계 설명이 그림에 나옵니다. 전체 설명은 아래 목록에 있습니다.</p>' : '');
 }
 
 /* ---- 개요 ---- */
@@ -938,7 +1076,9 @@ function editChar(id){
   m.querySelector('[data-m="del"]').onclick = () => askConfirm(`${c.name || '이 인물'}을(를) 삭제할까요? 장면과 관계도에서도 빠집니다.`, '삭제', () => {
     S.characters = S.characters.filter(x => x !== c);
     S.scenes.forEach(s => { s.chars = (s.chars||[]).filter(x => x !== c.id); if (s.pov === c.id) s.pov = ''; });
-    S.relations = S.relations.filter(r => r.a !== c.id && r.b !== c.id);
+    groups().forEach(g => { g.members = g.members.filter(x => x !== c.id); });
+    S.relations = S.relations.map(r => ({...r, from: r.from.filter(x => x !== c.id), to: r.to.filter(x => x !== c.id)})).filter(r => r.from.length && r.to.length);
+    if (relFocus === c.id) relFocus = '';
     if (focusChar === c.id) focusChar = '';
     change();
   });
@@ -991,9 +1131,13 @@ function outlineText(){
     L.push('', `[${k}]`);
     list.forEach(t => { L.push(`- ${t.term} (${t.cat})${t.desc ? ': ' + t.desc : ''}`); if (avoidList(t).length) L.push(`    피할 표기: ${avoidList(t).join(', ')}`); });
   });
+  if (groups().length) {
+    L.push('', '[조직]');
+    groups().forEach(g => L.push(`- ${g.name}: ${whoList(g.members) || '소속 인물 없음'}`));
+  }
   if (S.relations.length) {
     L.push('', '[관계]');
-    S.relations.forEach(r => { const a = charById(r.a), b = charById(r.b); if (a && b) L.push(`- ${a.name} ↔ ${b.name}: ${(REL[r.type]||REL.other)[0]}${r.label ? ' · ' + r.label : ''}`); });
+    S.relations.forEach(r => L.push(`- ${whoList(r.from)} ${r.both ? '↔' : '→'} ${whoList(r.to)}: ${(REL[r.type]||REL.other)[0]}${r.label ? ' · ' + r.label : ''}`));
   }
   return L.join('\n');
 }
@@ -1009,13 +1153,13 @@ function importData(d){
     LIB.folders.push(holder);
     (d.folders || []).forEach(f => LIB.folders.push({id: fmap[f.id], name: f.name || '폴더', parent: f.parent && fmap[f.parent] ? fmap[f.parent] : holder.id}));
     const added = d.stories.map(w => ({id: uid('w'), folder: w.folder && fmap[w.folder] ? fmap[w.folder] : holder.id, updatedAt: Date.now(),
-      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || [], facts: w.facts || [], glossary: w.glossary || []}));
+      story: w.story || {title: '제목 없음', structure: 'three'}, characters: w.characters || [], scenes: w.scenes || [], relations: w.relations || [], groups: w.groups || [], facts: w.facts || [], glossary: w.glossary || []}));
     LIB.stories.push(...added); openSet.add(holder.id);
     if (added[0]) S = added[0];
     return `${added.length}편을 "불러온 서재" 폴더에 넣었습니다`;
   }
   if (d && d.story && Array.isArray(d.characters) && Array.isArray(d.scenes)) {   // 작품 하나
-    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || [], facts: d.facts || [], glossary: d.glossary || []};
+    const w = {id: uid('w'), folder: S.folder || null, updatedAt: Date.now(), story: d.story, characters: d.characters, scenes: d.scenes, relations: d.relations || [], groups: d.groups || [], facts: d.facts || [], glossary: d.glossary || []};
     LIB.stories.push(w); S = w;
     return `"${w.story.title || '제목 없음'}"을(를) 새 작품으로 추가했습니다`;
   }
@@ -1282,6 +1426,7 @@ document.addEventListener('click', e => {
     if (a === 'add-scene') return addScene(+act.dataset.actidx || 0);
     if (a === 'add-char') return addChar();
     if (a === 'export') return openExport();
+    if (a === 'group-new') return editGroup(null);
     if (a === 'more') return openMenu(act, [['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()]]);
     if (a === 'save') return flushSave();
     if (a === 'github') return openGithub();
@@ -1309,7 +1454,8 @@ document.addEventListener('click', e => {
   const sp = t.closest('[data-open-scene]'); if (sp) return editScene(sp.dataset.openScene);
   const ch = t.closest('[data-open-char]'); if (ch) return editChar(ch.dataset.openChar);
   const tm = t.closest('[data-open-term]'); if (tm) return editTerm(tm.dataset.openTerm, tm.dataset.scope === 'lib' ? 'lib' : 'work');
-  const dr = t.closest('[data-del-rel]'); if (dr) { S.relations = S.relations.filter(r => r.id !== dr.dataset.delRel); change(); renderMain(); }
+  const er = t.closest('[data-edit-rel]'); if (er) return editRel(er.dataset.editRel);
+  const eg = t.closest('[data-edit-group]'); if (eg) return editGroup(eg.dataset.editGroup);
 });
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-act-change]'); if (!el) return;
@@ -1381,7 +1527,7 @@ document.addEventListener('drop', e => {
   const id = dragId; dragId = null; clearDrop();
   moveScene(id, +col.dataset.col, before ? before.dataset.id : null);
 });
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (tab === 'plot' && !modalEl) { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); } }, 200); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (tab === 'plot' && !modalEl) { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); } if (tab === 'relations') drawRelMap(); }, 200); });
 
 saveUI();
 renderShell();

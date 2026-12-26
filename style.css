@@ -179,7 +179,7 @@ h2.sec{font-family:var(--font-display);font-size:17px;margin:0 0 10px;text-wrap:
 
 /* 관계도 */
 .rel-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:16px;align-items:start}
-.rel-map svg{width:100%;height:auto;display:block}
+.rel-map svg{display:block;max-width:100%;height:auto;margin:0 auto}
 .rel-map text{font-family:var(--font-body)}
 .rel-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .rel-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--sunk);border:1px solid var(--line);font-size:14px;flex-wrap:wrap}
@@ -420,3 +420,32 @@ main{padding:4px 28px 32px;max-width:none}
   .board{display:flex;flex-direction:column;gap:24px;overflow:visible}
   .col{min-height:0}
 }
+
+/* ---- 관계도: '누가 → 누구를' 화살표, 실제 크기로 그려 글씨가 커지지 않게 ---- */
+.rel-layout{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}
+.rel-left,.rel-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rel-left .toolbar{margin-bottom:0}
+.rel-map{padding:16px}
+.rel-map text{font-family:var(--font-body);font-size:12px;fill:var(--ink)}
+.rel-map .ini{font-size:15px;font-weight:700;fill:#fff}
+.rel-map .nm{font-size:13px;font-weight:600;fill:var(--ink)}
+.rel-map .rl{font-size:11px;fill:var(--muted)}
+.rel-map .rel-node{cursor:pointer}
+.rel-list{display:flex;flex-direction:column;gap:6px;margin-top:0}
+.rel-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;width:100%;padding:8px 10px;border-radius:8px;background:var(--sunk);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
+.rel-row:hover{border-color:var(--accent)}
+.rel-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rel-arrow{color:var(--muted)}
+.rel-desc{font-size:13px;color:var(--muted);line-height:1.55;white-space:pre-line}
+.rel-form{display:flex;flex-direction:column;gap:12px}
+#rel-form .btn.full{width:100%;margin-top:12px}
+.rel-pick .toggle.group{border-radius:5px}
+.rel-gh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.rel-gh h2.sec{margin:0;padding:0;border:0}
+.group-list{display:flex;flex-direction:column;gap:6px}
+.group-row{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 10px;border-radius:8px;background:var(--sunk);border:1px solid var(--line);border-left:3px solid var(--c);color:var(--ink)}
+.group-row:hover{border-color:var(--accent);border-left-color:var(--c)}
+.g-name{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px}
+.g-name i{width:9px;height:9px;border-radius:2px;background:var(--c)}
+@media (max-width:860px){.rel-layout{grid-template-columns:minmax(0,1fr)}}
+.rel-hint{margin:8px 0 0;text-align:center}

@@ -67,9 +67,18 @@ function normalize(d){
       id: s.id, act: num(s.act, 0, 9, 0), title: str(s.title, 300), summary: str(s.summary),
       chars: (Array.isArray(s.chars) ? s.chars : []).filter(x => cs.has(x)), pov: cs.has(s.pov) ? s.pov : '',
       tension: num(s.tension, 1, 5, 2), status: STATUS[s.status] ? s.status : 'idea', notes: str(s.notes)}, []));
+    // 조직: 인물을 묶어 관계도에서 한 덩어리로 가리킨다
+    const gs = new Set();
+    const groups = (Array.isArray(w.groups) ? w.groups : []).filter(g => g && okId(g.id) && !cs.has(g.id) && !gs.has(g.id) && gs.add(g.id))
+      .map(g => ({id: g.id, name: str(g.name, 100), color: COLOR_RE.test(g.color) ? g.color : COLORS[7], members: [...new Set((Array.isArray(g.members) ? g.members : []).filter(x => cs.has(x)))]}));
+    // 관계: '누가(from) → 누구를(to) 어떻게 생각하는지'. 양쪽 모두 여러 인물·조직 가능, both면 서로. 예전 {a, b}는 서로 관계로 옮긴다
+    const who = v => (Array.isArray(v) ? v : []).filter(x => cs.has(x) || gs.has(x));
     const rs = new Set();
-    const relations = (Array.isArray(w.relations) ? w.relations : []).filter(r => r && okId(r.id) && !rs.has(r.id) && rs.add(r.id) && cs.has(r.a) && cs.has(r.b))
-      .map(r => ({id: r.id, a: r.a, b: r.b, type: REL[r.type] ? r.type : 'other', label: str(r.label, 200)}));
+    const relations = (Array.isArray(w.relations) ? w.relations : []).filter(r => r && okId(r.id) && !rs.has(r.id) && rs.add(r.id)).map(r => {
+      const old = !Array.isArray(r.from) && !Array.isArray(r.to);
+      const from = [...new Set(old ? who([r.a]) : who(r.from))], to = [...new Set(old ? who([r.b]) : who(r.to))];
+      return {id: r.id, from, to, both: old ? true : !!r.both, type: REL[r.type] ? r.type : 'other', label: str(r.label, 500)};
+    }).filter(r => r.from.length && r.to.length && !(r.from.length === 1 && r.to.length === 1 && r.from[0] === r.to[0]));
     const ks = new Set();   // 2차 창작: 공식/날조 설정 목록
     const facts = (Array.isArray(w.facts) ? w.facts : []).filter(f => f && okId(f.id) && !ks.has(f.id) && ks.add(f.id))
       .map(f => ({id: f.id, kind: FACTS[f.kind] ? f.kind : 'canon', text: str(f.text), src: str(f.src, 300)}));
@@ -78,7 +87,7 @@ function normalize(d){
       story: keepText(st, {title: str(st.title, 300), logline: str(st.logline), genre: str(st.genre, 200), theme: str(st.theme), synopsis: str(st.synopsis, 200000), structure: STRUCTS[st.structure] ? st.structure : 'three',
         kind: KINDS[st.kind] ? st.kind : 'original', fandom: str(st.fandom, 300), medium: str(st.medium, 100), source: str(st.source, 1000), canonWorld: str(st.canonWorld, 100000),
         au: str(st.au, 300), timing: str(st.timing, 1000), divergence: str(st.divergence), pairing: str(st.pairing, 500), tags: str(st.tags, 2000), warnings: str(st.warnings)}, []),
-      characters, scenes, relations, facts, glossary: normGloss(w.glossary)};
+      characters, scenes, relations, groups, facts, glossary: normGloss(w.glossary)};
   });
   const iseen = new Set();
   const inbox = (Array.isArray(d.inbox) ? d.inbox : []).filter(i => i && okId(i.id) && !iseen.has(i.id) && iseen.add(i.id))
