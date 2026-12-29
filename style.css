@@ -449,3 +449,9 @@ main{padding:4px 28px 32px;max-width:none}
 .g-name i{width:9px;height:9px;border-radius:2px;background:var(--c)}
 @media (max-width:860px){.rel-layout{grid-template-columns:minmax(0,1fr)}}
 .rel-hint{margin:8px 0 0;text-align:center}
+
+/* 연결할 때 서재 고르기 */
+.choice-list{display:flex;flex-direction:column;gap:10px}
+.choice{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13.5px}
+.choice b{font-size:15px}
+.choice:hover,.choice:focus-visible{border-color:var(--accent);background:var(--accent-soft)}

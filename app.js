@@ -926,6 +926,7 @@ function openModal(html, cls){
 }
 function closeModal(silent){
   if (!modalEl) return;
+  if (modalEl._onClose) { const f = modalEl._onClose; modalEl._onClose = null; f(); }
   modalEl.remove(); modalEl = null;
   if (!silent) renderMain();
 }
@@ -1362,6 +1363,29 @@ document.addEventListener('click', async e => {
   leaving = true; location.href = a.getAttribute('href');
 }, true);
 
+/* 연결할 때 GitHub에도 이 기기에도 서재가 있으면 어느 쪽을 쓸지 고르게 한다 */
+const hasContent = l => !!l && ((l.stories || []).some(w => (w.story.title || '').trim() && w.story.title !== '새 작품' || w.characters.length || w.scenes.length || (w.relations || []).length)
+  || (l.inbox || []).length > 0 || (l.glossary || []).length > 0);
+function libSummary(l){
+  const n = k => l.stories.reduce((a, w) => a + (w[k] || []).length, 0);
+  return `작품 ${l.stories.length}편 · 인물 ${n('characters')}명 · 장면 ${n('scenes')}개`;
+}
+function chooseLibrary(remote){
+  return new Promise(res => {
+    const when = t => t ? fmtDate(t) : '기록 없음';
+    const names = l => l.stories.slice(0, 4).map(w => w.story.title || '제목 없음').join(', ') + (l.stories.length > 4 ? ` 외 ${l.stories.length - 4}편` : '');
+    const m = openModal(`<div class="modal-head"><h3>어느 서재를 쓸까요?</h3></div>
+      <div class="modal-body"><p class="small muted" style="margin-top:0">GitHub에 이미 저장된 서재가 있고, 이 기기에도 작품이 있습니다. 한쪽을 고르면 다른 쪽은 그 내용으로 바뀝니다.</p>
+        <div class="choice-list">
+          <button type="button" class="choice" data-c="remote"><b>GitHub 서재 불러오기</b><span>${esc(libSummary(remote))} · 마지막 저장 ${esc(when(remote.updatedAt))}</span><span class="small muted">${esc(names(remote))}</span><span class="small muted">이 기기 내용은 이 브라우저에 임시 백업으로 남깁니다.</span></button>
+          <button type="button" class="choice" data-c="local"><b>이 기기 서재로 GitHub 덮어쓰기</b><span>${esc(libSummary(LIB))} · 마지막 수정 ${esc(when(LIB.updatedAt))}</span><span class="small muted">${esc(names(LIB))}</span><span class="small muted">GitHub의 이전 서재는 저장소 기록에서 되살릴 수 있습니다.</span></button>
+        </div></div>
+      <div class="modal-foot"><span class="spacer"></span><button class="btn" data-c="cancel">연결 취소</button></div>`, 'sm');
+    modalEl._onClose = () => res('cancel');   // Esc나 바깥을 눌러 닫아도 취소로
+    m.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { res(b.dataset.c); closeModal(true); });
+  });
+}
+
 /* 연결 설정 */
 function openGithub(){
   const c = gh || {owner: 'miiiiiiiik', repo: 'story-data', token: ''};
@@ -1399,15 +1423,21 @@ function openGithub(){
       info = await r.json();
     } catch(err) { return say(err.kind === 'auth' ? '토큰이 올바르지 않거나 만료되었습니다.' : '인터넷 연결을 확인해 주세요.', true); }
     if (!info || info.private !== true) return say('이 저장소는 공개 상태입니다. 작품이 노출되지 않도록 Private로 바꾼 뒤 다시 연결해 주세요.', true);
-    const changedRepo = !gh || gh.owner !== next.owner || gh.repo !== next.repo;
-    gh = next; writeLS(GHKEY, gh);
-    if (changedRepo) {   // 다른 저장소로 처음 연결: GitHub에 데이터가 있으면 그것을 쓰고, 이 기기 내용은 임시 백업
-      try {
-        const {lib, sha} = await pullRemote();
-        if (lib) { writeLS(BACKUPKEY, LIB); adopt(lib, sha); }
-        else { meta.sha = null; dirty = true; }
-      } catch(err) { closeModal(true); failed(err); return; }
+    const changedRepo = !gh || gh.owner !== next.owner || gh.repo !== next.repo, prev = gh;
+    gh = next;
+    if (changedRepo) {   // 다른 저장소로 처음 연결: GitHub에도 이 기기에도 서재가 있으면 어느 쪽을 쓸지 묻는다
+      let got;
+      try { got = await pullRemote(); } catch(err) { gh = prev; closeModal(true); failed(err); return; }
+      const {lib, sha} = got;
+      if (lib && hasContent(LIB) && hasContent(lib)) {
+        const pick = await chooseLibrary(lib);
+        if (pick !== 'remote' && pick !== 'local') { gh = prev; toast('연결을 취소했습니다. 이 기기 내용은 그대로입니다.'); return; }
+        if (pick === 'remote') { writeLS(BACKUPKEY, LIB); adopt(lib, sha); }
+        else { meta.sha = sha; dirty = true; LIB.updatedAt = Date.now(); persistLocal(); }   // 이 기기 서재로 덮어쓴다(GitHub의 이전 서재는 저장소 기록에 남는다)
+      } else if (lib && hasContent(lib)) { writeLS(BACKUPKEY, LIB); adopt(lib, sha); }
+      else { meta.sha = sha || null; dirty = true; }
     }
+    writeLS(GHKEY, gh);
     closeModal(true); sync = 'ok'; notice = ''; renderShell();
     if (dirty) await flushSave();
     if (sync === 'ok') { toast('GitHub에 연결했습니다'); pullInbox(false); }
