@@ -175,6 +175,47 @@ async function openRemote(){
   if (anyDirty() && sync === 'ok') flushSave();
 }
 
+/* ---------- 엑셀 모드(시트 모드) ----------
+   원고를 스프레드시트 칸 위에 쓰는 것처럼 보이게 한다. 회차는 시트 탭, 글자 수는 상태 표시줄의 '개수'. Ctrl+Shift+X로 켜고 끈다(플롯 화면과 함께). */
+let xlw = !!readLS('story-plotter-xl');
+const XL_TITLE = '업무정리_2026.xlsx', XCOLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const XL_ICON = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1e7145"/><path d="M4 4h8v8H4z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M4 8h8M8 4v8" stroke="#fff" stroke-width="1.2"/></svg>');
+function disguise(on){
+  document.title = on ? XL_TITLE : '스토리 플로터 · 원고';
+  const l = document.querySelector('link[rel="icon"]'); if (l) l.href = on ? XL_ICON : 'icon-180.png';
+  document.documentElement.classList.toggle('xl', on);
+}
+function toggleXLW(force){ xlw = typeof force === 'boolean' ? force : !xlw; writeLS('story-plotter-xl', xlw); closeModal(); renderAll(); }
+function renderXLW(){
+  disguise(true);
+  const eps = episodes(), t = EP ? textRec(EP.id) : null;
+  const menu = ['파일', '홈', '삽입', '페이지 레이아웃', '수식', '데이터', '검토', '보기'];
+  root.innerHTML = `<div class="xl-app">
+    <div class="xl-top"><span class="xl-file">${XL_TITLE}</span><span id="w-status"></span></div>
+    <div class="xl-menu">${menu.map(m => `<button type="button" data-xlw-menu="${m}"${m === '홈' ? ' class="on"' : ''}>${m}</button>`).join('')}</div>
+    <div class="xl-ribbon" aria-hidden="true"><span class="rb big">붙여넣기</span><span class="sep"></span><span class="rb">맑은 고딕 ▾</span><span class="rb">11 ▾</span><span class="rb b">가</span><span class="rb i">가</span><span class="rb u">가</span><span class="sep"></span><span class="rb">≡</span><span class="rb">≡</span><span class="rb">≡</span><span class="sep"></span><span class="rb">일반 ▾</span><span class="rb">%</span><span class="sep"></span><span class="rb">조건부 서식 ▾</span><span class="rb">Σ 자동 합계 ▾</span></div>
+    <div class="xl-fx"><input class="xl-name" id="xlw-name" readonly aria-label="칸 이름" value="A1"><span class="xl-fxl">fx</span><input id="xlw-fx" readonly aria-label="현재 줄" tabindex="-1"></div>
+    <div class="xlw-sheet">
+      <div class="xlw-head" aria-hidden="true"><span class="xlw-corner"></span>${XCOLS.split('').map(c => `<span>${c}</span>`).join('')}</div>
+      <div class="xlw-body"><div class="xlw-gutter" id="xlw-gutter" aria-hidden="true"></div>
+        ${EP ? `<textarea id="w-text" class="xlw-text" spellcheck="true" lang="ko" aria-label="원고">${esc(t.text)}</textarea>` : '<div class="xlw-empty">시트가 없습니다. 아래 + 를 눌러 시트를 추가하세요.</div>'}</div>
+    </div>
+    <div class="xl-tabs">${eps.map((e, i) => `<button type="button" data-ep="${e.id}"${e === EP ? ' class="on"' : ''} title="${esc(e.title || '')}">Sheet${i + 1}</button>`).join('')}<button type="button" class="xl-plus" data-act="ep-new" aria-label="시트 추가">+</button><span class="spacer"></span></div>
+    <div class="xl-status"><span>준비</span><span class="spacer"></span><span id="xlw-count"></span><span>100%</span></div>
+  </div>`;
+  renderStatus();
+  const ta = $('#w-text'), gut = $('#xlw-gutter');
+  const nums = () => { if (!gut) return; const n = Math.ceil(((ta ? ta.scrollHeight : 0) + 600) / 22); gut.innerHTML = Array.from({length: n}, (_, i) => `<span>${i + 1}</span>`).join(''); };
+  const counts = () => { const el = $('#xlw-count'); if (el && EP) { const tx = textRec(EP.id).text; el.textContent = `개수: ${fmt(countWith(tx))}   합계: ${fmt(countWithout(tx))}`; } };
+  const caret = () => { if (!ta) return; const before = ta.value.slice(0, ta.selectionStart), line = before.split('\n').length; $('#xlw-name').value = 'A' + line; $('#xlw-fx').value = ta.value.split('\n')[line - 1] || ''; };
+  nums(); counts();
+  if (!ta) return;
+  ta.addEventListener('input', () => { const tr = textRec(EP.id); tr.text = ta.value; tr.work = W.id; tr.dirty = true; persistSoon(); scheduleSave(); renderStatus(); counts(); caret(); });
+  ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop; if (ta.scrollTop + ta.clientHeight + 300 > gut.scrollHeight) nums(); });
+  ['keyup', 'click'].forEach(ev => ta.addEventListener(ev, caret));
+  caret();
+}
+
 /* ---------- 화면 ---------- */
 const root = $('#root');
 function toast(msg){
@@ -210,6 +251,8 @@ const avoidList = t => String(t.avoid || '').split(/[,，\n]/).map(x => x.trim()
 const epLabel = e => `${episodes().indexOf(e) + 1}화`;
 
 function renderAll(){
+  if (xlw && W) return renderXLW();
+  disguise(false);
   if (!W) { root.innerHTML = `<div class="w-empty"><p>플롯에 작품이 없습니다.</p><a class="btn primary" href="./">플롯으로 가기</a></div>`; return; }
   root.innerHTML = `
   <div class="w-app${ui.left && !ui.focus ? '' : ' no-left'}${ui.right && !ui.focus ? '' : ' no-right'}${ui.focus ? ' focus' : ''}">
@@ -221,6 +264,7 @@ function renderAll(){
       <button class="btn w-mob" data-act="toggle-left">회차</button>
       <button class="btn" data-act="speller">맞춤법 검사</button>
       <button class="btn w-mob" data-act="toggle-right">자료</button>
+      <button class="btn w-desk" data-act="xl" title="Ctrl+Shift+X">엑셀 모드</button>
       <button class="btn w-desk" data-act="focus" aria-pressed="${ui.focus}">${ui.focus ? '집중 모드 끄기' : '집중 모드'}</button>
     </header>
     <div id="w-conflict"></div>
@@ -458,6 +502,12 @@ async function resolve(useRemote){
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click', e => {
   const t = e.target;
+  const xm = t.closest && t.closest('[data-xlw-menu]');
+  if (xm) {
+    if (xm.dataset.xlwMenu === '보기') return toggleXLW(false);
+    if (xm.dataset.xlwMenu === '파일') { leaving = true; location.href = './#plot'; }
+    return;
+  }
   const ep = t.closest('[data-ep]'); if (ep) return selectEp(ep.dataset.ep);
   const rt = t.closest('[data-rtab]'); if (rt) { ui.rtab = rt.dataset.rtab; saveUI(); renderSide(); return; }
   const a = t.closest('[data-act]'); if (!a) return;
@@ -469,6 +519,7 @@ document.addEventListener('click', e => {
   if (act === 'link-scenes') return linkScenes();
   if (act === 'hits') return showHits();
   if (act === 'speller') return speller();
+  if (act === 'xl') return toggleXLW(true);
   if (act === 'use-remote') return resolve(true);
   if (act === 'use-local') return askConfirm('GitHub에 있는 다른 기기의 원고를 이 기기 원고로 덮어씁니다. 이전 버전은 GitHub 기록에서 되살릴 수 있습니다.', '덮어쓰기', () => resolve(false));
   if (act === 'hint-link') { if (EP) { EP.scenes.push(sceneHint); touchEp(EP); } sceneHint = ''; return renderSideBody(); }
@@ -481,6 +532,7 @@ document.addEventListener('click', e => {
 const appClass = () => `w-app${ui.left && !ui.focus ? '' : ' no-left'}${ui.right && !ui.focus ? '' : ' no-right'}${ui.focus ? ' focus' : ''}`;
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modalEl) { closeModal(); return; }
+  if (e.ctrlKey && e.shiftKey && (e.key === 'X' || e.key === 'x' || e.code === 'KeyX')) { e.preventDefault(); toggleXLW(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); persist(); if (gh) flushSave(); else toast('이 기기에 저장했습니다'); }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { persist(); if (gh && anyDirty()) flushSave(); } });

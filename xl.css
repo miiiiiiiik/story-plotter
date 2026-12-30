@@ -1,0 +1,52 @@
+/* 엑셀 모드(시트 모드): 일반적인 스프레드시트처럼 보이게. 어두운 화면 설정과 상관없이 밝은 색으로. */
+html.xl,html.xl body{background:#fff;color-scheme:light}
+.xl-app{--g:#1e7145;--gl:#e7f1ec;--ln:#d4d4d4;--hd:#f3f3f3;--tx:#222;--mut:#666;
+  display:flex;flex-direction:column;height:100%;background:#fff;color:var(--tx);font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",Calibri,Arial,sans-serif;font-size:13px}
+.xl-app button{font:inherit;color:inherit}
+.xl-top{display:flex;align-items:center;gap:12px;background:var(--g);color:#fff;padding:6px 14px;font-size:12.5px;min-height:32px}
+.xl-top .xl-file{font-weight:600}
+.xl-top #status,.xl-top #status.ok,.xl-top #status.dirty{color:rgba(255,255,255,.85);font-size:12px}
+.xl-top .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff;padding:2px 10px;font-size:12px}
+.xl-menu{display:flex;gap:2px;background:var(--g);padding:0 8px}
+.xl-menu button{border:0;background:transparent;color:#fff;padding:6px 12px 7px;font-size:12.5px;border-radius:4px 4px 0 0}
+.xl-menu button.on{background:#fff;color:var(--g);font-weight:600}
+.xl-menu button:hover:not(.on){background:rgba(255,255,255,.14)}
+.xl-ribbon{display:flex;align-items:center;gap:4px;padding:6px 10px;background:#fff;border-bottom:1px solid var(--ln);overflow:hidden;white-space:nowrap;min-height:40px}
+.xl-ribbon .rb{padding:4px 8px;border-radius:3px;color:#444;font-size:12px}
+.xl-ribbon .rb.big{font-weight:600}
+.xl-ribbon .rb.b{font-weight:700} .xl-ribbon .rb.i{font-style:italic} .xl-ribbon .rb.u{text-decoration:underline}
+.xl-ribbon .sep{width:1px;height:22px;background:var(--ln);margin:0 4px}
+.xl-fx{display:flex;align-items:center;gap:0;border-bottom:1px solid var(--ln);background:#fff}
+.xl-fx .xl-name{width:80px;border:0;border-right:1px solid var(--ln);padding:5px 8px;font:inherit;color:var(--tx);background:#fff}
+.xl-fxl{padding:0 10px;color:var(--mut);font-style:italic;border-right:1px solid var(--ln)}
+.xl-fx #xl-fx,.xl-fx #xlw-fx{flex:1;border:0;padding:5px 8px;font:inherit;color:var(--tx);background:#fff;outline:none;min-width:0}
+.xl-fx #xl-fx:focus,.xl-fx #xlw-fx:focus{box-shadow:inset 0 -2px 0 var(--g)}
+.xl-grid-wrap{flex:1;min-height:0;overflow:auto;background:#fff;outline:none}
+.xl-grid{border-collapse:collapse;table-layout:fixed;font-size:13px}
+.xl-grid th{position:sticky;background:var(--hd);color:#555;font-weight:400;border:1px solid var(--ln);font-size:12px;text-align:center;z-index:1}
+.xl-grid thead th{top:0;height:22px;z-index:2}
+.xl-grid tbody th{left:0;width:42px;min-width:42px}
+.xl-grid .xl-corner{left:0;z-index:3;width:42px}
+.xl-grid td{border:1px solid #e3e3e3;height:22px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;cursor:cell}
+.xl-grid td.num{text-align:right}
+.xl-grid td.b{font-weight:700;background:#fafafa}
+.xl-grid td.sel{outline:2px solid var(--g);outline-offset:-2px;background:#fff}
+.xl-app:focus-within .xl-grid td.sel{background:var(--gl)}
+.xl-tabs{display:flex;align-items:stretch;gap:0;border-top:1px solid var(--ln);background:#f3f3f3;padding-left:42px;min-height:30px}
+.xl-tabs button{border:0;border-right:1px solid var(--ln);background:transparent;padding:4px 16px;font-size:12.5px;color:#444}
+.xl-tabs button.on{background:#fff;color:var(--g);font-weight:700;box-shadow:inset 0 -2px 0 var(--g)}
+.xl-plus{display:flex;align-items:center;padding:0 12px;color:#888;font-size:16px}
+.xl-status{display:flex;gap:18px;align-items:center;background:var(--g);color:#fff;font-size:11.5px;padding:3px 14px}
+html.xl .menu{font-family:"맑은 고딕","Malgun Gothic",sans-serif}
+
+/* 원고: 칸 위에 쓰는 것처럼 */
+.xlw-sheet{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff}
+.xlw-head{display:flex;background:var(--hd);border-bottom:1px solid var(--ln);flex:none}
+.xlw-head span{width:72px;flex:none;text-align:center;font-size:12px;color:#555;border-right:1px solid var(--ln);height:22px;line-height:22px}
+.xlw-head .xlw-corner{width:42px}
+.xlw-body{flex:1;min-height:0;display:flex}
+.xlw-gutter{width:42px;flex:none;overflow:hidden;background:var(--hd);border-right:1px solid var(--ln)}
+.xlw-gutter span{display:block;height:22px;line-height:22px;text-align:center;font-size:12px;color:#555;border-bottom:1px solid var(--ln);box-sizing:border-box}
+.xlw-text{flex:1;min-width:0;border:0;outline:none;resize:none;padding:0 6px;margin:0;font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:13px;line-height:22px;color:var(--tx);
+  background-color:#fff;background-image:linear-gradient(#e3e3e3 1px,transparent 1px),linear-gradient(90deg,#e3e3e3 1px,transparent 1px);background-size:100% 22px,72px 100%;background-position:0 21px,71px 0;background-attachment:local}
+.xlw-empty{padding:20px;color:#888}

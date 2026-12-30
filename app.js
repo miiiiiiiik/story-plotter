@@ -270,9 +270,141 @@ function undoToast(msg, onUndo){   // 삭제 직후 잠시 "되돌리기" 버튼
   t.append(s, b); document.body.appendChild(t);
 }
 
+/* ---------- 엑셀 모드(시트 모드) ----------
+   화면을 스프레드시트처럼 보이게 바꾸고, 그 모습 그대로 고칠 수 있게 한다. Ctrl+Shift+X로 켜고 끈다.
+   시트마다 행 = 장면·인물·단어 등, 열 = 칸. 칸을 고르면 위 수식 입력줄에서 고친다(빈 행에 쓰면 새로 추가). */
+let xl = !!readLS('story-plotter-xl'), xlSheet = 'scenes', xlSel = {r: 0, c: 0};
+const XL_TITLE = '업무정리_2026.xlsx', COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const XL_ICON = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1e7145"/><path d="M4 4h8v8H4z" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M4 8h8M8 4v8" stroke="#fff" stroke-width="1.2"/></svg>');
+function disguise(on){   // 브라우저 탭 제목·아이콘도 문서처럼
+  document.title = on ? XL_TITLE : '스토리 플로터';
+  let l = document.querySelector('link[rel="icon"]'); if (l) l.href = on ? XL_ICON : 'icon-180.png';
+  document.documentElement.classList.toggle('xl', on);
+}
+function toggleXL(force){
+  xl = typeof force === 'boolean' ? force : !xl; writeLS('story-plotter-xl', xl); closeMenu(); closeModal(true); renderShell();
+}
+const pickBy = (map, v) => { v = String(v).trim(); return Object.keys(map).find(k => map[k] === v || k === v); };
+function xlSheets(){
+  const no = sceneNo(), acts_ = acts();
+  const actText = s => acts_[actOf(s)][0];
+  const sceneCols = [
+    {h: '번호', w: 52, get: s => no[s.id], ro: true},
+    {h: '막', w: 120, get: actText, set: (s, v) => { const i = acts_.findIndex((a, k) => a[0] === v.trim() || String(k + 1) === v.trim() || a[0].startsWith(v.trim())); if (i < 0) return false; moveScene(s.id, i, null, true); }},
+    {h: '제목', w: 180, get: s => s.title, set: (s, v) => { s.title = v; }},
+    {h: '내용', w: 360, get: s => s.summary, set: (s, v) => { s.summary = v; }},
+    {h: '인물', w: 150, get: s => (s.chars || []).map(id => charById(id)?.name).filter(Boolean).join(', '), set: (s, v) => { s.chars = v.split(/[,，]/).map(x => x.trim()).filter(Boolean).map(n => S.characters.find(c => c.name === n)?.id).filter(Boolean); }},
+    {h: '긴장도', w: 64, num: true, get: s => s.tension || 1, set: (s, v) => { const n = parseInt(v, 10); if (!(n >= 1 && n <= 5)) return false; s.tension = n; }},
+    {h: '상태', w: 80, get: s => STATUS[s.status] || '아이디어', set: (s, v) => { const k = pickBy(STATUS, v); if (!k) return false; s.status = k; }},
+    {h: '메모', w: 260, get: s => s.notes, set: (s, v) => { s.notes = v; }}];
+  const st = S.story, info = [['작품 제목', 'title'], ['로그라인', 'logline'], ['장르', 'genre'], ['주제', 'theme'], ['시놉시스', 'synopsis']].concat(isFan() ? [['원작', 'fandom'], ['AU', 'au'], ['원작 시점', 'timing'], ['커플링', 'pairing'], ['태그', 'tags']] : []);
+  const gloss = () => glossOf('work');
+  return [
+    {key: 'overview', name: '요약', rows: info, cols: [{h: '항목', w: 120, get: r => r[0], ro: true}, {h: '내용', w: 720, get: r => st[r[1]] || '', set: (r, v) => { st[r[1]] = v; }}]},
+    {key: 'chars', name: '명단', rows: S.characters, add: () => { const c = {id: uid('c'), name: '', role: '조연', age: '', color: COLORS[S.characters.length % COLORS.length], summary: '', look: '', personality: '', want: '', need: '', fear: '', arc: '', notes: ''}; S.characters.push(c); return c; },
+      del: c => { S.characters = S.characters.filter(x => x !== c); S.scenes.forEach(s => { s.chars = (s.chars || []).filter(x => x !== c.id); if (s.pov === c.id) s.pov = ''; }); },
+      cols: [{h: '이름', w: 100, get: c => c.name, set: (c, v) => { c.name = v; }}, {h: '역할', w: 76, get: c => c.role, set: (c, v) => { c.role = v; }}, {h: '나이', w: 56, get: c => c.age, set: (c, v) => { c.age = v; }},
+        {h: '한 줄 소개', w: 220, get: c => c.summary, set: (c, v) => { c.summary = v; }}, {h: '원하는 것', w: 170, get: c => c.want, set: (c, v) => { c.want = v; }}, {h: '필요한 것', w: 170, get: c => c.need, set: (c, v) => { c.need = v; }},
+        {h: '두려움', w: 150, get: c => c.fear, set: (c, v) => { c.fear = v; }}, {h: '변화', w: 170, get: c => c.arc, set: (c, v) => { c.arc = v; }}, {h: '메모', w: 220, get: c => c.notes, set: (c, v) => { c.notes = v; }}]},
+    {key: 'scenes', name: '일정', rows: ordered(), cols: sceneCols, add: () => { const s = {id: uid('s'), act: 0, title: '', summary: '', chars: [], pov: '', tension: 2, status: 'idea', notes: ''}; S.scenes.push(s); return s; }, del: s => { S.scenes = S.scenes.filter(x => x !== s); }},
+    {key: 'rels', name: '관계사', rows: S.relations, del: r => { S.relations = S.relations.filter(x => x !== r); },
+      cols: [{h: '누가', w: 140, get: r => whoList(r.from), ro: true}, {h: '방향', w: 52, get: r => r.both ? '↔' : '→', ro: true}, {h: '누구를', w: 140, get: r => whoList(r.to), ro: true},
+        {h: '종류', w: 64, get: r => (REL[r.type] || REL.other)[0], set: (r, v) => { const k = Object.keys(REL).find(k => REL[k][0] === v.trim()); if (!k) return false; r.type = k; }}, {h: '설명', w: 420, get: r => r.label, set: (r, v) => { r.label = v; }}]},
+    {key: 'gloss', name: '용어', rows: gloss(), add: () => { const t = {id: uid('g'), term: '', cat: '용어', desc: '', avoid: ''}; gloss().push(t); return t; }, del: t => { S.glossary = gloss().filter(x => x !== t); },
+      cols: [{h: '단어', w: 120, get: t => t.term, set: (t, v) => { t.term = v; }}, {h: '분류', w: 80, get: t => t.cat, set: (t, v) => { if (!CATS.includes(v.trim())) return false; t.cat = v.trim(); }}, {h: '뜻', w: 380, get: t => t.desc, set: (t, v) => { t.desc = v; }}, {h: '피할 표기', w: 160, get: t => t.avoid, set: (t, v) => { t.avoid = v; }}]},
+    {key: 'inbox', name: '메모', rows: LIB.inbox, add: () => { const i = {id: uid('i'), issue: null, text: '', at: Date.now()}; LIB.inbox.unshift(i); return i; }, del: i => { LIB.inbox = LIB.inbox.filter(x => x !== i); },
+      cols: [{h: '날짜', w: 120, get: i => fmtDate(i.at).slice(0, 10), ro: true}, {h: '내용', w: 640, get: i => i.text, set: (i, v) => { i.text = v; }}]}];
+}
+const xlCur = () => { const all = xlSheets(); return all.find(x => x.key === xlSheet) || all[2]; };
+function renderXL(){
+  disguise(true);
+  const sh = xlCur(), cols = sh.cols, nRows = Math.max(sh.rows.length + 6, 36), extra = 4;
+  const head = `<tr><th class="xl-corner"></th>${cols.map((c, i) => `<th style="width:${c.w}px">${COLS[i]}</th>`).join('')}${Array.from({length: extra}, (_, i) => `<th style="width:72px">${COLS[cols.length + i]}</th>`).join('')}</tr>`;
+  const cell = (r, c, v) => `<td data-r="${r}" data-c="${c}" class="${cols[c] && cols[c].num ? 'num' : ''}${xlSel.r === r && xlSel.c === c ? ' sel' : ''}">${esc(v ?? '')}</td>`;
+  let body = `<tr class="hdr"><th>1</th>${cols.map((c, i) => `<td class="b" data-r="-1" data-c="${i}">${esc(c.h)}</td>`).join('')}${'<td></td>'.repeat(extra)}</tr>`;
+  for (let r = 0; r < nRows; r++) {
+    const row = sh.rows[r];
+    body += `<tr><th>${r + 2}</th>${cols.map((c, i) => cell(r, i, row ? c.get(row) : '')).join('')}${'<td></td>'.repeat(extra)}</tr>`;
+  }
+  const menu = ['파일', '홈', '삽입', '페이지 레이아웃', '수식', '데이터', '검토', '보기'];
+  root.innerHTML = `<div class="xl-app">
+    <div class="xl-top"><span class="xl-file">${XL_TITLE}</span><span class="xl-saved" id="status"></span><span class="spacer"></span><span id="save-slot"></span></div>
+    <div class="xl-menu">${menu.map(m => `<button type="button" data-xl-menu="${m}"${m === '홈' ? ' class="on"' : ''}>${m}</button>`).join('')}</div>
+    <div class="xl-ribbon" aria-hidden="true"><span class="rb big">붙여넣기</span><span class="sep"></span><span class="rb">맑은 고딕 ▾</span><span class="rb">11 ▾</span><span class="rb b">가</span><span class="rb i">가</span><span class="rb u">가</span><span class="sep"></span><span class="rb">≡</span><span class="rb">≡</span><span class="rb">≡</span><span class="sep"></span><span class="rb">일반 ▾</span><span class="rb">%</span><span class="rb">,</span><span class="sep"></span><span class="rb">조건부 서식 ▾</span><span class="rb">표 서식 ▾</span><span class="sep"></span><span class="rb">Σ 자동 합계 ▾</span><span class="rb">정렬 및 필터 ▾</span></div>
+    <div class="xl-fx"><input class="xl-name" id="xl-name" readonly aria-label="칸 이름" value=""><span class="xl-fxl">fx</span><input id="xl-fx" aria-label="칸 내용" autocomplete="off" spellcheck="false"></div>
+    <div class="xl-grid-wrap" id="xl-wrap" aria-label="시트"><table class="xl-grid" id="xl-grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <div class="xl-tabs">${xlSheets().map(x => `<button type="button" data-xl-sheet="${x.key}"${x.key === sh.key ? ' class="on"' : ''}>${x.name}</button>`).join('')}<span class="xl-plus" aria-hidden="true">+</span><span class="spacer"></span></div>
+    <div class="xl-status"><span>준비</span><span class="spacer"></span><span id="xl-count">개수: ${sh.rows.length}</span><span>100%</span></div>
+  </div>`;
+  renderStatus(); xlSelect(xlSel.r, xlSel.c, true);
+  if (!modalEl) setTimeout(xlFocus, 0);
+}
+function xlRowObj(r){ const sh = xlCur(); return sh.rows[r]; }
+function xlSelect(r, c, noScroll){
+  const sh = xlCur(); if (c < 0) c = 0; if (c >= sh.cols.length) c = sh.cols.length - 1; if (r < 0) r = 0;
+  xlSel = {r, c};
+  document.querySelectorAll('#xl-grid td.sel').forEach(x => x.classList.remove('sel'));
+  const td = document.querySelector(`#xl-grid td[data-r="${r}"][data-c="${c}"]`); if (td) { td.classList.add('sel'); if (!noScroll) td.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
+  const name = $('#xl-name'), fx = $('#xl-fx'); if (!fx) return;
+  name.value = COLS[c] + (r + 2);
+  const row = sh.rows[r], col = sh.cols[c];
+  fx.value = row ? String(col.get(row) ?? '') : '';
+  fx.readOnly = !!col.ro || (!row && !sh.add);
+  fx.dataset.orig = fx.value;
+}
+function xlCommit(){   // 수식 입력줄의 값을 칸에 반영
+  const fx = $('#xl-fx'); if (!fx || fx.readOnly || fx.value === fx.dataset.orig) return true;
+  const sh = xlCur(), col = sh.cols[xlSel.c]; let row = sh.rows[xlSel.r];
+  if (!row) { if (!sh.add || !fx.value.trim()) return true; row = sh.add(); }
+  if (col.set(row, fx.value) === false) { toast(`"${fx.value}"는 이 칸에 넣을 수 없습니다`); fx.value = fx.dataset.orig; return false; }
+  change(); fx.dataset.orig = fx.value;
+  const keep = {...xlSel}, wrap = $('#xl-wrap'), sc = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null;
+  renderXL(); const w2 = $('#xl-wrap'); if (w2 && sc) { w2.scrollLeft = sc[0]; w2.scrollTop = sc[1]; } xlSelect(keep.r, keep.c, true);
+  return true;
+}
+/* 칸을 고르면 입력 포커스는 늘 수식 입력줄에 둔다(내용 전체 선택). 그래서 한글처럼 조합하는 입력도 첫 글자부터 그대로 들어간다.
+   이동 상태: 방향키·Tab·Enter로 칸 이동, 아무 글자나 치면 그 칸을 새 값으로 고치기 시작. 고치는 상태: Enter·Tab으로 반영, Esc로 취소. */
+let xlEdit = false;
+function xlFocus(){ const fx = $('#xl-fx'); if (!fx) return; fx.focus({preventScroll: true}); fx.select(); xlEdit = false; }
+function bindXL(){
+  root.addEventListener('mousedown', e => {
+    if (!xl) return;
+    const td = e.target.closest && e.target.closest('#xl-grid td[data-r]'); if (!td || td.dataset.r === '-1') return;
+    e.preventDefault(); xlCommit(); xlSelect(+td.dataset.r, +td.dataset.c); xlFocus();
+  });
+  root.addEventListener('dblclick', e => { if (xl && e.target.closest && e.target.closest('#xl-grid td[data-r]')) { const fx = $('#xl-fx'); fx.focus(); fx.setSelectionRange(fx.value.length, fx.value.length); xlEdit = true; } });
+  root.addEventListener('input', e => { if (xl && e.target.id === 'xl-fx') xlEdit = true; });
+  root.addEventListener('keydown', e => {
+    if (!xl || e.target.id !== 'xl-fx' || e.isComposing) return;
+    const fx = e.target, go = (dr, dc) => { e.preventDefault(); if (xlCommit()) { xlSelect(xlSel.r + dr, xlSel.c + dc); xlFocus(); } };
+    if (e.key === 'Enter') return go(e.shiftKey ? -1 : 1, 0);
+    if (e.key === 'Tab') return go(0, e.shiftKey ? -1 : 1);
+    if (e.key === 'Escape') { e.preventDefault(); fx.value = fx.dataset.orig; xlFocus(); return; }
+    if (!xlEdit) {
+      const mv = {ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1]}[e.key];
+      if (mv) return go(mv[0], mv[1]);
+      if (e.key === 'F2') { e.preventDefault(); fx.setSelectionRange(fx.value.length, fx.value.length); xlEdit = true; return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === '-') {   // 행 삭제
+        e.preventDefault(); const sh = xlCur(), row = sh.rows[xlSel.r]; if (!row || !sh.del) return;
+        askConfirm(`${xlSel.r + 2}행을 삭제할까요?`, '삭제', () => { sh.del(row); change(); renderXL(); xlFocus(); });
+      }
+    }
+  });
+  root.addEventListener('focusout', e => { if (xl && e.target.id === 'xl-fx') xlCommit(); });
+  root.addEventListener('click', e => {
+    if (!xl) return;
+    const t = e.target.closest && e.target.closest('[data-xl-sheet]'); if (t) { xlCommit(); xlSheet = t.dataset.xlSheet; xlSel = {r: 0, c: 0}; renderXL(); xlFocus(); return; }
+    const m = e.target.closest && e.target.closest('[data-xl-menu]'); if (!m) return;
+    if (m.dataset.xlMenu === '파일') openMenu(m, LIB.stories.map(w => [(w === S ? '● ' : '') + (w.story.title || '제목 없음'), () => { S = w; saveUI(); renderXL(); }]).concat(['-', ['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()]]));
+    else if (m.dataset.xlMenu === '보기') openMenu(m, [['기본 화면으로 (Ctrl+Shift+X)', () => toggleXL(false)]]);
+  });
+}
+
 /* ---------- shell ---------- */
 const root = $('#root');
 function renderShell(){
+  if (xl) return renderXL();
+  disguise(false);
   fixTab();
   root.innerHTML = `
   <div class="app${sideOpen ? '' : ' side-hidden'}">
@@ -1457,7 +1589,7 @@ document.addEventListener('click', e => {
     if (a === 'add-char') return addChar();
     if (a === 'export') return openExport();
     if (a === 'group-new') return editGroup(null);
-    if (a === 'more') return openMenu(act, [['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()]]);
+    if (a === 'more') return openMenu(act, [['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()], '-', ['엑셀 모드 (Ctrl+Shift+X)', () => toggleXL(true)]]);
     if (a === 'save') return flushSave();
     if (a === 'github') return openGithub();
     if (a === 'retry') return startSync();
@@ -1493,6 +1625,7 @@ document.addEventListener('change', e => {
   if (el.dataset.actChange === 'focus') { focusChar = el.value; renderMain(); }
 });
 document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && (e.key === 'X' || e.key === 'x' || e.code === 'KeyX')) { e.preventDefault(); toggleXL(); return; }
   if (e.key === 'Escape' && menuEl) { closeMenu(); return; }
   if (e.key === 'Escape' && modalEl) { closeModal(); return; }
   if (e.key === 'Enter' && !modalEl && e.target.classList && e.target.classList.contains('trow')) { e.target.click(); return; }
@@ -1560,6 +1693,7 @@ document.addEventListener('drop', e => {
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (tab === 'plot' && !modalEl) { const c = $('#chart'); if (c) c.innerHTML = tensionSVG(); } if (tab === 'relations') drawRelMap(); }, 200); });
 
 saveUI();
+bindXL();
 renderShell();
 startSync();
 })();
