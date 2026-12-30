@@ -1,6 +1,6 @@
 
 /* 레이아웃: 왼쪽 작품 서재(폴더 트리) + 오른쪽 작업 화면. 플롯 보드는 막마다 고유 색을 가진 열로, 장면은 인덱스카드로 둔다. */
-/* 색: 밝은 화면은 '원고지'(종이 바탕, 먹색 글씨), 어두운 화면은 '밤의 서재'(따뜻한 고동·숯색 바탕).
+/* 색: 밝은 화면은 '원고지'(종이 바탕, 먹색 글씨), 어두운 화면은 '밤의 서재'(따뜻한 고동·숯색 바탕, 채도를 낮춰 차분하게).
    포인트 컬러는 두 화면 모두 황토·금빛 계열, 막 색도 같은 계열(1막 남색, 2막 청록, 3막 자주, 4막 주홍, 5막 황토)이고 명도만 다르다. */
 :root{
   --bg:#efe9dd; --surface:#fffdf8; --ink:#24201b; --muted:#675e52; --line:#e6dece; --edge:#d2c6b0;
@@ -15,18 +15,18 @@
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#17130f; --surface:#221c17; --ink:#efe6d8; --muted:#b5a693; --line:#3a3129; --edge:#4b4036;
-  --accent:#dcb46a; --accent-soft:#3d3121; --on-accent:#1a1409; --sunk:#2c251f; --col:#1c1712; --col-head:#221c17; --side-bg:#1c1712; --mix:#221c17;
-  --good:#7ec4a2; --bad:#ee8070; --warn:#e3ad4f;
-  --act1:#a3b2e6; --act2:#74c2a4; --act3:#cca5dc; --act4:#ef9473; --act5:#dcb46a; --head-ink:#1a1410;
+    --bg:#1f1b17; --surface:#29231e; --ink:#e9e0d2; --muted:#b0a291; --line:#3d352d; --edge:#4c4238;
+  --accent:#c9a872; --accent-soft:#332a1f; --on-accent:#1a1409; --sunk:#322b25; --col:#241f1a; --col-head:#29231e; --side-bg:#241f1a; --mix:#29231e;
+  --good:#93bfa6; --bad:#d98c7f; --warn:#d1ad6c;
+  --act1:#97a3c4; --act2:#8db5a1; --act3:#b3a1c1; --act4:#cf9c86; --act5:#c9a872; --head-ink:#1a1410;
   --shadow:0 1px 3px rgba(0,0,0,.55); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#17130f; --surface:#221c17; --ink:#efe6d8; --muted:#b5a693; --line:#3a3129; --edge:#4b4036;
-  --accent:#dcb46a; --accent-soft:#3d3121; --on-accent:#1a1409; --sunk:#2c251f; --col:#1c1712; --col-head:#221c17; --side-bg:#1c1712; --mix:#221c17;
-  --good:#7ec4a2; --bad:#ee8070; --warn:#e3ad4f;
-  --act1:#a3b2e6; --act2:#74c2a4; --act3:#cca5dc; --act4:#ef9473; --act5:#dcb46a; --head-ink:#1a1410;
+  --bg:#1f1b17; --surface:#29231e; --ink:#e9e0d2; --muted:#b0a291; --line:#3d352d; --edge:#4c4238;
+  --accent:#c9a872; --accent-soft:#332a1f; --on-accent:#1a1409; --sunk:#322b25; --col:#241f1a; --col-head:#29231e; --side-bg:#241f1a; --mix:#29231e;
+  --good:#93bfa6; --bad:#d98c7f; --warn:#d1ad6c;
+  --act1:#97a3c4; --act2:#8db5a1; --act3:#b3a1c1; --act4:#cf9c86; --act5:#c9a872; --head-ink:#1a1410;
   --shadow:0 1px 3px rgba(0,0,0,.55); --shadow-panel:0 2px 10px rgba(0,0,0,.45); color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -455,3 +455,15 @@ main{padding:4px 28px 32px;max-width:none}
 .choice{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13.5px}
 .choice b{font-size:15px}
 .choice:hover,.choice:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+
+/* ---- 다크 모드: 진한 색을 줄여 초점이 흩어지지 않게 (꽉 채운 금빛 대신 은은한 금빛 글씨·테두리) ---- */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .btn.primary{background:var(--accent-soft);border-color:#5a4a33;color:#e6cf9f}
+:root:not([data-theme="light"]) .seg button[aria-pressed="true"]{background:var(--accent-soft);border-color:#5a4a33;color:#e6cf9f}
+:root:not([data-theme="light"]) .card{border-top-width:2px}
+:root:not([data-theme="light"]) .toggle[aria-pressed="true"]{box-shadow:none;border-color:var(--edge);background:var(--sunk)}
+}
+:root[data-theme="dark"] .btn.primary{background:var(--accent-soft);border-color:#5a4a33;color:#e6cf9f}
+:root[data-theme="dark"] .seg button[aria-pressed="true"]{background:var(--accent-soft);border-color:#5a4a33;color:#e6cf9f}
+:root[data-theme="dark"] .card{border-top-width:2px}
+:root[data-theme="dark"] .toggle[aria-pressed="true"]{box-shadow:none;border-color:var(--edge);background:var(--sunk)}
