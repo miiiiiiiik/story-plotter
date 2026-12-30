@@ -329,10 +329,10 @@ function renderXL(){
   const menu = ['파일', '홈', '삽입', '페이지 레이아웃', '수식', '데이터', '검토', '보기'];
   root.innerHTML = `<div class="xl-app">
     <div class="xl-top"><span class="xl-file">${XL_TITLE}</span><span class="xl-saved" id="status"></span><span class="spacer"></span><span id="save-slot"></span></div>
-    <div class="xl-menu">${menu.map(m => `<button type="button" data-xl-menu="${m}"${m === '홈' ? ' class="on"' : ''}>${m}</button>`).join('')}</div>
+    <div class="xl-menu">${menu.map(m => `<button type="button" data-xl-menu="${m}" class="${m === '홈' ? 'on' : ''}${['페이지 레이아웃', '데이터', '검토'].includes(m) ? ' opt' : ''}">${m}</button>`).join('')}</div>
     <div class="xl-ribbon" aria-hidden="true"><span class="rb big">붙여넣기</span><span class="sep"></span><span class="rb">맑은 고딕 ▾</span><span class="rb">11 ▾</span><span class="rb b">가</span><span class="rb i">가</span><span class="rb u">가</span><span class="sep"></span><span class="rb">≡</span><span class="rb">≡</span><span class="rb">≡</span><span class="sep"></span><span class="rb">일반 ▾</span><span class="rb">%</span><span class="rb">,</span><span class="sep"></span><span class="rb">조건부 서식 ▾</span><span class="rb">표 서식 ▾</span><span class="sep"></span><span class="rb">Σ 자동 합계 ▾</span><span class="rb">정렬 및 필터 ▾</span></div>
     <div class="xl-fx"><input class="xl-name" id="xl-name" readonly aria-label="칸 이름" value=""><span class="xl-fxl">fx</span><input id="xl-fx" aria-label="칸 내용" autocomplete="off" spellcheck="false"></div>
-    <div class="xl-grid-wrap" id="xl-wrap" aria-label="시트"><table class="xl-grid" id="xl-grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <div class="xl-grid-wrap" id="xl-wrap" aria-label="시트"><table class="xl-grid" id="xl-grid" style="width:${42 + cols.reduce((t, c) => t + c.w, 0) + extra * 72}px"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     <div class="xl-tabs">${xlSheets().map(x => `<button type="button" data-xl-sheet="${x.key}"${x.key === sh.key ? ' class="on"' : ''}>${x.name}</button>`).join('')}<span class="xl-plus" aria-hidden="true">+</span><span class="spacer"></span></div>
     <div class="xl-status"><span>준비</span><span class="spacer"></span><span id="xl-count">개수: ${sh.rows.length}</span><span>100%</span></div>
   </div>`;
@@ -395,6 +395,7 @@ function bindXL(){
     if (!xl) return;
     const t = e.target.closest && e.target.closest('[data-xl-sheet]'); if (t) { xlCommit(); xlSheet = t.dataset.xlSheet; xlSel = {r: 0, c: 0}; renderXL(); xlFocus(); return; }
     const m = e.target.closest && e.target.closest('[data-xl-menu]'); if (!m) return;
+    e.stopPropagation();   // 문서 전체의 '바깥을 누르면 메뉴 닫기'가 방금 연 메뉴를 닫지 않게
     if (m.dataset.xlMenu === '파일') openMenu(m, LIB.stories.map(w => [(w === S ? '● ' : '') + (w.story.title || '제목 없음'), () => { S = w; saveUI(); renderXL(); }]).concat(['-', ['내보내기 · 불러오기', () => openExport()], ['GitHub 연결 설정', () => openGithub()]]));
     else if (m.dataset.xlMenu === '보기') openMenu(m, [['기본 화면으로 (Ctrl+Shift+X)', () => toggleXL(false)]]);
   });

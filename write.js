@@ -192,7 +192,7 @@ function renderXLW(){
   const menu = ['파일', '홈', '삽입', '페이지 레이아웃', '수식', '데이터', '검토', '보기'];
   root.innerHTML = `<div class="xl-app">
     <div class="xl-top"><span class="xl-file">${XL_TITLE}</span><span id="w-status"></span></div>
-    <div class="xl-menu">${menu.map(m => `<button type="button" data-xlw-menu="${m}"${m === '홈' ? ' class="on"' : ''}>${m}</button>`).join('')}</div>
+    <div class="xl-menu">${menu.map(m => `<button type="button" data-xlw-menu="${m}" class="${m === '홈' ? 'on' : ''}${['페이지 레이아웃', '데이터', '검토'].includes(m) ? ' opt' : ''}">${m}</button>`).join('')}</div>
     <div class="xl-ribbon" aria-hidden="true"><span class="rb big">붙여넣기</span><span class="sep"></span><span class="rb">맑은 고딕 ▾</span><span class="rb">11 ▾</span><span class="rb b">가</span><span class="rb i">가</span><span class="rb u">가</span><span class="sep"></span><span class="rb">≡</span><span class="rb">≡</span><span class="rb">≡</span><span class="sep"></span><span class="rb">일반 ▾</span><span class="rb">%</span><span class="sep"></span><span class="rb">조건부 서식 ▾</span><span class="rb">Σ 자동 합계 ▾</span></div>
     <div class="xl-fx"><input class="xl-name" id="xlw-name" readonly aria-label="칸 이름" value="A1"><span class="xl-fxl">fx</span><input id="xlw-fx" readonly aria-label="현재 줄" tabindex="-1"></div>
     <div class="xlw-sheet">

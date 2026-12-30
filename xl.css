@@ -1,13 +1,15 @@
 /* 엑셀 모드(시트 모드): 일반적인 스프레드시트처럼 보이게. 어두운 화면 설정과 상관없이 밝은 색으로. */
 html.xl,html.xl body{background:#fff;color-scheme:light}
 .xl-app{--g:#1e7145;--gl:#e7f1ec;--ln:#d4d4d4;--hd:#f3f3f3;--tx:#222;--mut:#666;
-  display:flex;flex-direction:column;height:100%;background:#fff;color:var(--tx);font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",Calibri,Arial,sans-serif;font-size:13px}
+  display:flex;flex-direction:column;height:100%;width:100%;max-width:100vw;overflow:hidden;background:#fff;color:var(--tx);font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",Calibri,Arial,sans-serif;font-size:13px}
 .xl-app button{font:inherit;color:inherit}
 .xl-top{display:flex;align-items:center;gap:12px;background:var(--g);color:#fff;padding:6px 14px;font-size:12.5px;min-height:32px}
 .xl-top .xl-file{font-weight:600}
-.xl-top #status,.xl-top #status.ok,.xl-top #status.dirty{color:rgba(255,255,255,.85);font-size:12px}
+.xl-top #status,.xl-top #status.ok,.xl-top #status.dirty,.xl-top #w-status,.xl-top #w-status.ok,.xl-top #w-status.dirty{color:rgba(255,255,255,.85);font-size:12px}
 .xl-top .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff;padding:2px 10px;font-size:12px}
-.xl-menu{display:flex;gap:2px;background:var(--g);padding:0 8px}
+.xl-menu{display:flex;gap:2px;background:var(--g);padding:0 8px;overflow-x:auto;scrollbar-width:none;flex:none}
+.xl-menu::-webkit-scrollbar{display:none}
+.xl-menu button{flex:none}
 .xl-menu button{border:0;background:transparent;color:#fff;padding:6px 12px 7px;font-size:12.5px;border-radius:4px 4px 0 0}
 .xl-menu button.on{background:#fff;color:var(--g);font-weight:600}
 .xl-menu button:hover:not(.on){background:rgba(255,255,255,.14)}
@@ -41,7 +43,7 @@ html.xl .menu{font-family:"맑은 고딕","Malgun Gothic",sans-serif}
 
 /* 원고: 칸 위에 쓰는 것처럼 */
 .xlw-sheet{flex:1;min-height:0;display:flex;flex-direction:column;background:#fff}
-.xlw-head{display:flex;background:var(--hd);border-bottom:1px solid var(--ln);flex:none}
+.xlw-head{display:flex;background:var(--hd);border-bottom:1px solid var(--ln);flex:none;overflow:hidden}
 .xlw-head span{width:72px;flex:none;text-align:center;font-size:12px;color:#555;border-right:1px solid var(--ln);height:22px;line-height:22px}
 .xlw-head .xlw-corner{width:42px}
 .xlw-body{flex:1;min-height:0;display:flex}
@@ -50,3 +52,13 @@ html.xl .menu{font-family:"맑은 고딕","Malgun Gothic",sans-serif}
 .xlw-text{flex:1;min-width:0;border:0;outline:none;resize:none;padding:0 6px;margin:0;font-family:"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:13px;line-height:22px;color:var(--tx);
   background-color:#fff;background-image:linear-gradient(#e3e3e3 1px,transparent 1px),linear-gradient(90deg,#e3e3e3 1px,transparent 1px);background-size:100% 22px,72px 100%;background-position:0 21px,71px 0;background-attachment:local}
 .xlw-empty{padding:20px;color:#888}
+
+/* 휴대폰: 화면 폭에 맞추고, 메뉴 줄은 옆으로 밀어 '보기'까지 닿게 */
+@media (max-width:600px){
+  .xl-ribbon{display:none}
+  .xl-menu .opt{display:none}
+  .xl-menu button{padding:6px 10px 7px}
+  .xl-tabs{padding-left:0;overflow-x:auto}
+  .xl-tabs button{flex:none}
+  .xlw-text{font-size:16px}
+}
